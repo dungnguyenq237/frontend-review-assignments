@@ -1,0 +1,604 @@
+[
+    {
+        "id":  1,
+        "level":  1,
+        "title":  "Array Mutation in a Memoized Row List",
+        "tags":  [
+                     "arrays",
+                     "React",
+                     "memoization"
+                 ],
+        "minutes":  25,
+        "code":  "import React, { useMemo, useState } from \u0027react\u0027;\n\nconst Row = React.memo(({ item }) =\u003e \u003cli\u003e{item.sku}: {item.quantity}\u003c/li\u003e);\n\nexport default function InventoryList({ initialItems }) {\n  const [items, setItems] = useState(initialItems);\n\n  const visibleItems = useMemo(\n    () =\u003e items.filter((item) =\u003e item.quantity \u003e 0),\n    [items]\n  );\n\n  function reserveLastItem() {\n    visibleItems[visibleItems.length - 1].quantity = 0;\n    setItems([...items]);\n  }\n\n  return (\n    \u003csection\u003e\n      \u003cbutton type=\"button\" onClick={reserveLastItem}\u003eReserve last item\u003c/button\u003e\n      \u003cul\u003e{visibleItems.map((item) =\u003e \u003cRow key={item.sku} item={item} /\u003e)}\u003c/ul\u003e\n    \u003c/section\u003e\n  );\n}",
+        "requirements":  [
+                             "Explain why mutating an array element can make React.memo children appear stale even after the parent array identity changes.",
+                             "Update an item without mutating the source array or any item object.",
+                             "Keep the filtered list and row list consistent after reserving stock.",
+                             "Preserve stable row keys and avoid unnecessary array-wide recreation when practical."
+                         ],
+        "review":  [
+                       "Where does the array reference change, and where does an unchanged object reference prevent the row from rendering again?",
+                       "Does the fix create new item objects while leaving unrelated items intact?",
+                       "How would you test that repeated reservations still update the visible list?"
+                   ],
+        "rubric":  [
+                       "Identifies direct mutation of visibleItems[index].quantity as the bug.",
+                       "Replaces the item with a new immutable object, such as via map, rather than assigning to the existing object.",
+                       "Uses the updated array for setItems and keeps the quantity filter dependency correct.",
+                       "Preserves sku keys and explains that array identity alone is insufficient for memoized child objects."
+                   ]
+    },
+    {
+        "id":  2,
+        "level":  1,
+        "title":  "Promise Result Assigned Too Late",
+        "tags":  [
+                     "promises",
+                     "asynchronous",
+                     "JavaScript"
+                 ],
+        "minutes":  25,
+        "code":  "async function loadInvoiceSummary(id) {\n  let result;\n\n  fetch(`/api/invoices/${id}`)\n    .then((response) =\u003e response.json())\n    .then((data) =\u003e { result = data.summary; });\n\n  return result;\n}\n\nexport async function renderSummary(id) {\n  const summary = await loadInvoiceSummary(id);\n  document.querySelector(\u0027#summary\u0027).textContent = summary.total;\n}",
+        "requirements":  [
+                             "Make loadInvoiceSummary return the resolved summary rather than an uninitialized value.",
+                             "Check that a failed network or JSON parse rejects instead of producing an undefined total.",
+                             "Render a useful loading or error state without accessing properties of undefined.",
+                             "Keep cancellation-safe behavior if the selected invoice changes before the response arrives."
+                         ],
+        "review":  [
+                       "Why does returning before the promise settles produce undefined?",
+                       "How should fetch rejections and non-2xx responses be handled?",
+                       "What prevents an older invoice request from overwriting newer selected data?"
+                   ],
+        "rubric":  [
+                       "Returns or awaits the fetch promise chain so the caller receives the data.",
+                       "Checks response.ok and wraps parsing or rendering in error handling.",
+                       "Avoids summary.total when summary may be undefined.",
+                       "Uses a request identifier, AbortController, or equivalent guard for stale invoice responses."
+                   ]
+    },
+    {
+        "id":  3,
+        "level":  2,
+        "title":  "Effect Cleanup Missed During Timer Updates",
+        "tags":  [
+                     "React",
+                     "lifecycle",
+                     "timers"
+                 ],
+        "minutes":  30,
+        "code":  "import { useEffect, useState } from \u0027react\u0027;\n\nexport default function ConnectionStatus() {\n  const [seconds, setSeconds] = useState(0);\n\n  useEffect(() =\u003e {\n    const timer = setInterval(() =\u003e {\n      setSeconds((value) =\u003e value + 1);\n    }, 1000);\n  }, []);\n\n  return \u003coutput aria-live=\"polite\"\u003eConnected for {seconds}s\u003c/output\u003e;\n}",
+        "requirements":  [
+                             "Stop the interval when the component unmounts or when the effect is re-run.",
+                             "Ensure only one timer advances state at a time.",
+                             "Keep the accessibility announcement meaningful without updating on every unrelated render.",
+                             "Add a lifecycle test that mounts, unmounts, and remounts the component."
+                         ],
+        "review":  [
+                       "What resource escapes cleanup in the current effect?",
+                       "What symptoms appear in Strict Mode or after repeated mounting?",
+                       "Does the cleanup function match the resource created by the effect?"
+                   ],
+        "rubric":  [
+                       "Returns clearInterval(timer) from useEffect.",
+                       "Recognizes the missing cleanup causes duplicate intervals or state updates after unmount in test scenarios.",
+                       "Keeps the functional seconds update and does not introduce an unnecessary render dependency.",
+                       "Tests cleanup behavior rather than only checking initial rendered output."
+                   ]
+    },
+    {
+        "id":  4,
+        "level":  2,
+        "title":  "Cart Quantity Drift From Stale State",
+        "tags":  [
+                     "cart",
+                     "React",
+                     "state"
+                 ],
+        "minutes":  30,
+        "code":  "import { useState } from \u0027react\u0027;\n\nexport default function CartPanel({ initialItems }) {\n  const [items, setItems] = useState(initialItems);\n\n  function add(itemId) {\n    const item = items.find((entry) =\u003e entry.id === itemId);\n    if (!item || item.quantity \u003e= item.stock) return;\n\n    item.quantity += 1;\n    setItems([...items]);\n  }\n\n  const total = items.reduce((sum, item) =\u003e sum + item.price * item.quantity, 0);\n\n  return (\n    \u003cdiv\u003e\n      {items.map((item) =\u003e (\n        \u003cdiv key={item.id}\u003e\n          {item.name} ({item.quantity})\n          \u003cbutton type=\"button\" onClick={() =\u003e add(item.id)}\u003eAdd\u003c/button\u003e\n        \u003c/div\u003e\n      ))}\n      \u003cstrong\u003eTotal: {total.toFixed(2)}\u003c/strong\u003e\n    \u003c/div\u003e\n  );\n}",
+        "requirements":  [
+                             "Increment quantity immutably without mutating existing cart items.",
+                             "Handle rapid clicks correctly even when several updates happen in one event batch.",
+                             "Prevent quantity from exceeding stock and avoid rendering missing items.",
+                             "Keep currency formatting stable and test subtotal calculation."
+                         ],
+        "review":  [
+                       "Why can stale captured items cause an update to disappear or a quantity to regress?",
+                       "Should the updater use the current state argument instead of the closed-over array?",
+                       "How does immutability interact with stock validation and memoized children?"
+                   ],
+        "rubric":  [
+                       "Uses setItems((current) =\u003e ...) and finds the target inside the updater.",
+                       "Maps to a new item object with quantity + 1 instead of mutating item.quantity.",
+                       "Clamps or rejects quantities above item.stock using current state.",
+                       "Calculates total from immutable items and includes tests for rapid additions and boundaries."
+                   ]
+    },
+    {
+        "id":  5,
+        "level":  3,
+        "title":  "Pagination Request Race and Stale Page Data",
+        "tags":  [
+                     "pagination",
+                     "races",
+                     "AbortController"
+                 ],
+        "minutes":  35,
+        "code":  "import { useEffect, useState } from \u0027react\u0027;\n\nexport default function AuditLog() {\n  const [page, setPage] = useState(1);\n  const [rows, setRows] = useState([]);\n\n  useEffect(() =\u003e {\n    fetch(`/api/audit?page=${page}`)\n      .then((response) =\u003e response.json())\n      .then((data) =\u003e setRows(data.rows));\n  }, [page]);\n\n  return (\n    \u003ctable\u003e\n      \u003ctbody\u003e{rows.map((row) =\u003e \u003ctr key={row.id}\u003e\u003ctd\u003e{row.action}\u003c/td\u003e\u003c/tr\u003e)}\u003c/tbody\u003e\n      \u003cbutton type=\"button\" disabled={page === 1} onClick={() =\u003e setPage(page - 1)}\u003ePrevious\u003c/button\u003e\n      \u003cbutton type=\"button\" onClick={() =\u003e setPage(page + 1)}\u003eNext\u003c/button\u003e\n    \u003c/table\u003e\n  );\n}",
+        "requirements":  [
+                             "Ignore responses from pages that are no longer current.",
+                             "Abort or invalidate in-flight requests during effect cleanup.",
+                             "Handle fetch failures and show retryable errors.",
+                             "Prevent Next from exceeding the known total page count and disable controls while loading when appropriate."
+                         ],
+        "review":  [
+                       "Can an earlier page request resolve after a newer request and replace fresh rows?",
+                       "What should cleanup capture for the current page value?",
+                       "Does the component protect keys, loading state, and page bounds consistently?"
+                   ],
+        "rubric":  [
+                       "Uses an AbortController, request token, or current-page check inside the response handler.",
+                       "Cleans up the controller or invalidation flag in useEffect.",
+                       "Checks response.ok and handles promise rejection.",
+                       "Disables or bounds Next based on totalPages and avoids duplicate requests during loading."
+                   ]
+    },
+    {
+        "id":  6,
+        "level":  3,
+        "title":  "Derived Search Filter With Missing Dependency",
+        "tags":  [
+                     "React",
+                     "hooks",
+                     "dependencies"
+                 ],
+        "minutes":  30,
+        "code":  "import { useEffect, useMemo, useState } from \u0027react\u0027;\n\nexport default function CustomerFilter({ customers }) {\n  const [query, setQuery] = useState(\u0027\u0027);\n  const [visibleCustomers, setVisibleCustomers] = useState(customers);\n\n  useEffect(() =\u003e {\n    const needle = query.trim().toLowerCase();\n    setVisibleCustomers(\n      customers.filter((customer) =\u003e customer.name.toLowerCase().includes(needle))\n    );\n  }, []);\n\n  const count = useMemo(() =\u003e visibleCustomers.length, [visibleCustomers]);\n\n  return \u003cp\u003e{count} matches for {query}\u003c/p\u003e;\n}",
+        "requirements":  [
+                             "Make the visible list update when query or customers changes.",
+                             "Prefer derived state or a correct effect dependency rather than duplicating synchronization logic.",
+                             "Normalize search text safely and handle missing customer names.",
+                             "Avoid unnecessary renders when the normalized query has not changed."
+                         ],
+        "review":  [
+                       "Which values does the effect close over but fail to list as dependencies?",
+                       "Why is setting state from props during synchronization risky here?",
+                       "Could useMemo replace the effect and synchronized state entirely?"
+                   ],
+        "rubric":  [
+                       "Identifies customers and query as missing effect inputs or recommends useMemo derivation.",
+                       "Uses [query, customers] if retaining useEffect, or removes effect/state in favor of useMemo.",
+                       "Trims and lowercases once, guarding optional name values.",
+                       "Explains render-count or test evidence showing updates on query changes."
+                   ]
+    },
+    {
+        "id":  7,
+        "level":  4,
+        "title":  "Context Provider Rebuilds Every Consumer Tree",
+        "tags":  [
+                     "context",
+                     "renders",
+                     "React",
+                     "performance"
+                 ],
+        "minutes":  40,
+        "code":  "import React, { createContext, useMemo, useState } from \u0027react\u0027;\n\nconst SelectionContext = createContext(null);\n\nexport default function SelectionProvider({ children }) {\n  const [selectedIds, setSelectedIds] = useState([]);\n  const [theme, setTheme] = useState(\u0027light\u0027);\n\n  const value = {\n    selectedIds,\n    setSelectedIds,\n    theme,\n    setTheme\n  };\n\n  return (\n    \u003cSelectionContext.Provider value={value}\u003e\n      {children}\n    \u003c/SelectionContext.Provider\u003e\n  );\n}\n\nexport function SelectionSummary() {\n  const context = React.useContext(SelectionContext);\n  return \u003cspan\u003e{context.selectedIds.length} selected\u003c/span\u003e;\n}",
+        "requirements":  [
+                             "Explain why the new value object can notify all context consumers on unrelated provider state changes.",
+                             "Stabilize provider value identity without freezing stale state.",
+                             "Measure renders before and after the fix using a render counter or React Profiler.",
+                             "Keep selectedIds immutable when toggling items."
+                         ],
+        "review":  [
+                       "Does Provider value need a stable object, and which fields belong in its dependencies?",
+                       "What happens if setters are wrapped unnecessarily or omitted from a memo dependency?",
+                       "How can you verify consumers still update when selection changes?"
+                   ],
+        "rubric":  [
+                       "Uses useMemo for the context value with all changed state fields and setter references as appropriate.",
+                       "Recognizes that a fresh object literal is recreated every render.",
+                       "Uses immutable array updates for selectedIds.",
+                       "Provides a concrete render-count or profiler validation rather than only claiming improvement."
+                   ]
+    },
+    {
+        "id":  8,
+        "level":  4,
+        "title":  "Type Narrowing Lost After Asynchronous Mapping",
+        "tags":  [
+                     "TypeScript",
+                     "types",
+                     "unions"
+                 ],
+        "minutes":  35,
+        "code":  "type Draft =\n  | { kind: \u0027saved\u0027; id: string; total: number }\n  | { kind: \u0027draft\u0027; total: number };\n\nfunction getDraft(id: string): Promise\u003cDraft\u003e {\n  return fetch(`/api/drafts/${id}`).then((response) =\u003e response.json());\n}\n\nasync function showTotal(id: string) {\n  const draft = await getDraft(id);\n  if (draft.kind === \u0027draft\u0027) {\n    localStorage.setItem(\u0027latestDraft\u0027, draft.id);\n  }\n  return draft.total.toFixed(2);\n}",
+        "requirements":  [
+                             "Make the TypeScript compiler accept only valid Draft variants for each access.",
+                             "Preserve runtime behavior for both saved and draft results.",
+                             "Validate the fetch response rather than trusting any JSON shape.",
+                             "Explain the difference between compile-time type narrowing and runtime data validation."
+                         ],
+        "review":  [
+                       "Why does draft.id not exist after narrowing to the draft variant?",
+                       "Should narrowing occur before or after persisting the identifier?",
+                       "What runtime validation should back the JSON assertion?"
+                   ],
+        "rubric":  [
+                       "Uses draft.id only in the saved branch or changes persistence to use a valid identifier field available on that variant.",
+                       "Explains that response.json() is not automatically type-safe.",
+                       "Adds a discriminated-union check before persistence or access.",
+                       "Keeps total formatting for both valid variants and handles invalid data predictably."
+                   ]
+    },
+    {
+        "id":  9,
+        "level":  5,
+        "title":  "Generic Hook Loses Result Type at Call Site",
+        "tags":  [
+                     "TypeScript",
+                     "custom hooks",
+                     "generics"
+                 ],
+        "minutes":  35,
+        "code":  "import { useEffect, useState } from \u0027react\u0027;\n\nfunction useResource(url: string) {\n  const [data, setData] = useState(null);\n\n  useEffect(() =\u003e {\n    fetch(url)\n      .then((response) =\u003e response.json())\n      .then((json) =\u003e setData(json));\n  }, [url]);\n\n  return data;\n}\n\nexport function InvoiceView() {\n  const invoice = useResource(\u0027/api/invoices/42\u0027);\n  return \u003cspan\u003e{invoice.customer.name}\u003c/span\u003e;\n}",
+        "requirements":  [
+                             "Make useResource generic so callers receive the requested response type.",
+                             "Add loading and error state without discarding cancellation safety.",
+                             "Handle non-2xx responses and empty or invalid payloads.",
+                             "Type the consumer so invoice.customer.name is valid only for an Invoice response."
+                         ],
+        "review":  [
+                       "Why does useState(null) make every inferred result nullable or incorrectly typed?",
+                       "Can a generic parameter be supplied explicitly or inferred from the caller?",
+                       "What should happen when the URL changes while a request is pending?"
+                   ],
+        "rubric":  [
+                       "Declares useResource\u003cT\u003e with a typed state or return type and infers T at the call site.",
+                       "Uses something like useResource\u003cInvoice\u003e rather than casting the consumer result unsafely.",
+                       "Checks response.ok and handles rejection.",
+                       "Includes loading/error state and cleanup or stale-response protection."
+                   ]
+    },
+    {
+        "id":  10,
+        "level":  5,
+        "title":  "OrderForm Total Sync and Unsafe Submission",
+        "tags":  [
+                     "React",
+                     "forms",
+                     "pricing",
+                     "security",
+                     "accessibility"
+                 ],
+        "minutes":  60,
+        "code":  "import { useEffect, useState } from \u0027react\u0027;\n\nexport default function OrderForm({ product }) {\n  const [quantity, setQuantity] = useState(1);\n  const [discount, setDiscount] = useState(0);\n  const [total, setTotal] = useState(product.price);\n  const [status, setStatus] = useState(\u0027idle\u0027);\n\n  useEffect(() =\u003e {\n    setTotal(product.price * quantity * (1 - discount / 100));\n  }, [quantity, discount]);\n\n  async function submit(event) {\n    setStatus(\u0027sending\u0027);\n    const response = await fetch(\u0027/api/orders\u0027, {\n      method: \u0027POST\u0027,\n      headers: { \u0027Content-Type\u0027: \u0027application/json\u0027 },\n      body: JSON.stringify({ productId: product.id, quantity, discount, total })\n    });\n    setStatus(response.ok ? \u0027sent\u0027 : \u0027error\u0027);\n  }\n\n  return (\n    \u003cform onSubmit={submit}\u003e\n      \u003clabel\u003eQuantity \u003cinput type=\"number\" value={quantity} onChange={(event) =\u003e setQuantity(Number(event.target.value))} /\u003e\u003c/label\u003e\n      \u003clabel\u003eDiscount \u003cinput type=\"number\" value={discount} onChange={(event) =\u003e setDiscount(Number(event.target.value))} /\u003e\u003c/label\u003e\n      \u003cp\u003eTotal: {total.toFixed(2)}\u003c/p\u003e\n      \u003cbutton disabled={status === \u0027sending\u0027}\u003eSubmit order\u003c/button\u003e\n      \u003coutput\u003e{status}\u003c/output\u003e\n    \u003c/form\u003e\n  );\n}",
+        "requirements":  [
+                             "Keep quantity a positive integer no greater than available stock.",
+                             "Keep discount between 0 and 30 inclusive.",
+                             "Recalculate derived totals accurately when quantity, discount, product price, or product identifier changes.",
+                             "Prevent duplicate submissions while an order request is active and handle network and server failures.",
+                             "Do not trust the client-calculated total; send only authoritative identifiers and let the server recalculate pricing and enforce authorization.",
+                             "Use preventDefault on form submission and keep labels, inputs, errors, and status announcements connected and accessible."
+                         ],
+        "review":  [
+                       "Why does the total effect produce stale or incorrect values when product changes, especially if two products have the same price?",
+                       "Which fields should the client send to /api/orders, and why should total be excluded?",
+                       "What server-side checks are required for pricing, stock, discount eligibility, and authorization?",
+                       "How do you prevent double submission on rapid clicks or keyboard activation?",
+                       "Which accessibility issues arise from generic labels, number-only validation, or an unassociated status output?"
+                   ],
+        "rubric":  [
+                       "Adds product to the dependency array or replaces the synchronization effect with a useMemo/derived value containing product, quantity, and discount.",
+                       "Clamps or validates quantity as an integer from 1 through product.stock and discount from 0 through 30, rejecting invalid input visibly.",
+                       "Calls event.preventDefault(), guards submission state, disables the control, and handles fetch rejection plus non-ok responses with retryable feedback.",
+                       "Removes client total from the request body or treats it only as a preview, requiring server recalculation and authorization checks.",
+                       "Associates every label with its control using htmlFor/id or wrapping semantics, gives the submit button an explicit accessible type and state, and announces errors or success through an associated live region."
+                   ]
+    },
+    {
+        "id":  11,
+        "level":  6,
+        "title":  "Upload Progress Loses Cancellation and File Validation",
+        "tags":  [
+                     "upload",
+                     "File API",
+                     "AbortController",
+                     "React"
+                 ],
+        "minutes":  60,
+        "code":  "import { useRef, useState } from \u0027react\u0027;\n\nexport default function AttachmentUpload() {\n  const inputRef = useRef(null);\n  const [progress, setProgress] = useState(0);\n\n  function upload() {\n    const file = inputRef.current.files[0];\n    const form = new FormData();\n    form.append(\u0027file\u0027, file);\n\n    fetch(\u0027/api/attachments\u0027, { method: \u0027POST\u0027, body: form })\n      .then((response) =\u003e response.json())\n      .then(() =\u003e setProgress(100));\n  }\n\n  return (\n    \u003cdiv\u003e\n      \u003cinput ref={inputRef} type=\"file\" /\u003e\n      \u003cbutton type=\"button\" onClick={upload}\u003eUpload\u003c/button\u003e\n      \u003cprogress value={progress} max={100} /\u003e\n    \u003c/div\u003e\n  );\n}",
+        "requirements":  [
+                             "Validate file presence, accepted type, and maximum size before sending.",
+                             "Use XMLHttpRequest or another supported approach to report real upload progress.",
+                             "Support cancellation with AbortController or xhr.abort and reset UI state correctly.",
+                             "Check response.ok, surface failures, and prevent stale progress after selection changes.",
+                             "Avoid manually setting Content-Type for FormData and keep the file input accessible."
+                         ],
+        "review":  [
+                       "Why does fetch not provide granular upload progress events?",
+                       "What state must reset when the selected file or active upload changes?",
+                       "How should abort differ from a network error in user-facing feedback?"
+                   ],
+        "rubric":  [
+                       "Guards missing files and validates type/size before request creation.",
+                       "Uses XMLHttpRequest upload.onprogress or a documented equivalent instead of pretending fetch reports progress.",
+                       "Stores the controller or xhr instance and implements abort/cancel cleanup.",
+                       "Checks response.ok and rejects invalid data, while ignoring progress callbacks from superseded uploads.",
+                       "Keeps FormData untouched for headers and preserves an accessible labeled input."
+                   ]
+    },
+    {
+        "id":  12,
+        "level":  6,
+        "title":  "Custom Debounce Hook Calls a Stale Callback",
+        "tags":  [
+                     "custom hooks",
+                     "refs",
+                     "closures",
+                     "React"
+                 ],
+        "minutes":  45,
+        "code":  "import { useEffect, useState } from \u0027react\u0027;\n\nfunction useDebouncedValue(value, delay) {\n  const [debounced, setDebounced] = useState(value);\n\n  useEffect(() =\u003e {\n    const timer = setTimeout(() =\u003e setDebounced(value), delay);\n    return () =\u003e clearTimeout(timer);\n  }, [delay]);\n\n  return debounced;\n}\n\nexport function SearchBox({ onResults }) {\n  const [query, setQuery] = useState(\u0027\u0027);\n  const debouncedQuery = useDebouncedValue(query, 300);\n\n  useEffect(() =\u003e {\n    fetch(`/api/search?q=${encodeURIComponent(debouncedQuery)}`)\n      .then((response) =\u003e response.json())\n      .then(onResults);\n  }, [debouncedQuery]);\n\n  return \u003cinput value={query} onChange={(event) =\u003e setQuery(event.target.value)} /\u003e;\n}",
+        "requirements":  [
+                             "Fix the debounce hook so it reacts to value changes and schedules with the latest value.",
+                             "Avoid recreating timers unnecessarily while preserving cleanup.",
+                             "Protect search results from a stale response arriving after a newer query.",
+                             "Make the onResults callback update-safe or document its lifecycle constraints.",
+                             "Handle search failures and empty queries accessibly."
+                         ],
+        "review":  [
+                       "Why is value absent from the effect dependencies even though the timer needs it?",
+                       "Should the hook store the latest value in a ref or depend on value directly?",
+                       "How does the search effect invalidate an older debounced request?"
+                   ],
+        "rubric":  [
+                       "Changes the debounce effect dependencies to include value, or uses a ref updated before scheduling, so the latest value is used.",
+                       "Clears the previous timeout in cleanup and schedules after the current delay.",
+                       "Uses request tokens, AbortController, or a current-query guard in SearchBox.",
+                       "Handles response.ok/rejection and empty query behavior without unhandled promise errors."
+                   ]
+    },
+    {
+        "id":  13,
+        "level":  7,
+        "title":  "Event Listener Captures Initial Scroll Position",
+        "tags":  [
+                     "lifecycle",
+                     "DOM",
+                     "closures",
+                     "useEffect"
+                 ],
+        "minutes":  40,
+        "code":  "import { useEffect, useState } from \u0027react\u0027;\n\nexport default function StickyHeader() {\n  const [offset, setOffset] = useState(0);\n\n  useEffect(() =\u003e {\n    function handleScroll() {\n      setOffset(window.scrollY);\n    }\n\n    window.addEventListener(\u0027scroll\u0027, handleScroll, { passive: true });\n  }, []);\n\n  return \u003cheader style={{ transform: `translateY(${offset}px)` }}\u003eDashboard\u003c/header\u003e;\n}",
+        "requirements":  [
+                             "Remove the scroll listener during cleanup to prevent leaks after unmount.",
+                             "Throttle or otherwise limit expensive state updates without losing the final scroll position.",
+                             "Avoid applying transforms that create layout thrash or inaccessible visual jumps.",
+                             "Add a teardown test that verifies no updates occur after unmount."
+                         ],
+        "review":  [
+                       "What resource is created in the effect but never released?",
+                       "Could a stale closure cause incorrect behavior if other effect state is introduced?",
+                       "How would a requestAnimationFrame or passive listener strategy affect final-position accuracy?"
+                   ],
+        "rubric":  [
+                       "Returns () =\u003e window.removeEventListener(\u0027scroll\u0027, handleScroll) with the same options-relevant function reference.",
+                       "Uses throttling, requestAnimationFrame, or another bounded update strategy while retaining the latest position.",
+                       "Explains cleanup and stale-closure risks accurately.",
+                       "Includes or describes an unmount test preventing post-unmount state updates."
+                   ]
+    },
+    {
+        "id":  14,
+        "level":  7,
+        "title":  "Cart Discount Applied to the Wrong Collection",
+        "tags":  [
+                     "cart",
+                     "arrays",
+                     "business logic"
+                 ],
+        "minutes":  45,
+        "code":  "const products = [\n  { id: \u0027coffee\u0027, price: 12, taxable: true },\n  { id: \u0027mug\u0027, price: 8, taxable: false }\n];\n\nfunction checkout(cart, coupon) {\n  let subtotal = 0;\n  let taxableSubtotal = 0;\n\n  for (const item of cart) {\n    const product = products.find((entry) =\u003e entry.id === item.productId);\n    subtotal += product.price * item.quantity;\n    if (product.taxable) taxableSubtotal += product.price * item.quantity;\n  }\n\n  const discount = coupon.percent * subtotal;\n  const tax = taxableSubtotal * 0.08;\n  return {\n    subtotal,\n    discount,\n    tax,\n    total: subtotal - discount + tax\n  };\n}",
+        "requirements":  [
+                             "Handle missing cart products, unknown coupon rules, and zero-quantity entries.",
+                             "Apply coupon discounts according to a documented scope rather than blindly discounting all products.",
+                             "Calculate tax after eligible discount and use a consistent rounding policy.",
+                             "Avoid accidental mutation of cart or product arrays.",
+                             "Add property-style or unit tests for mixed taxable and non-taxable carts."
+                         ],
+        "review":  [
+                       "What happens when find returns undefined for an invalid productId?",
+                       "Is the coupon percentage expressed consistently, and does it apply to the intended scope?",
+                       "Where should rounding occur to avoid accumulating floating-point drift?"
+                   ],
+        "rubric":  [
+                       "Guards undefined product and ignores or rejects invalid/zero entries deterministically.",
+                       "Uses coupon scope or eligible-item subtotal instead of applying the percentage to the wrong base.",
+                       "Applies tax to the correct post-discount taxable amount with explicit rounding.",
+                       "Does not mutate input objects and covers mixed-currency or mixed-tax cases with tests."
+                   ]
+    },
+    {
+        "id":  15,
+        "level":  8,
+        "title":  "Parallel Promise Failures Become Unhandled Rejections",
+        "tags":  [
+                     "promises",
+                     "errors",
+                     "asynchronous"
+                 ],
+        "minutes":  40,
+        "code":  "async function loadDashboard(userId) {\n  const profile = fetch(`/api/profile/${userId}`).then((r) =\u003e r.json());\n  const permissions = fetch(`/api/permissions/${userId}`).then((r) =\u003e r.json());\n  const activity = fetch(`/api/activity/${userId}`).then((r) =\u003e r.json());\n\n  const [profileData, permissionData, activityData] = await Promise.all([\n    profile,\n    permissions,\n    activity\n  ]);\n\n  return { profileData, permissionData, activityData };\n}\n\nloadDashboard(\u0027u-19\u0027).catch(console.error);",
+        "requirements":  [
+                             "Check each HTTP response before calling response.json().",
+                             "Prevent one rejected request from producing unhandled rejection warnings before Promise.all runs.",
+                             "Decide whether partial data should render or whether all requests must succeed.",
+                             "Support cancellation or ignore stale dashboard loads when the user changes."
+                         ],
+        "review":  [
+                       "At what point can each fetch chain reject independently of Promise.all?",
+                       "Would Promise.allSettled be more appropriate than Promise.all for this UI?",
+                       "How should error messages identify which section failed?"
+                   ],
+        "rubric":  [
+                       "Maps each request through an async helper that checks response.ok and throws a meaningful error.",
+                       "Awaits or returns promises without creating detached rejections.",
+                       "Chooses Promise.all or Promise.allSettled based on documented partial-render requirements.",
+                       "Handles failures at the caller and guards stale user/dashboard responses."
+                   ]
+    },
+    {
+        "id":  16,
+        "level":  8,
+        "title":  "Pagination State Reset Creates Duplicate Fetches",
+        "tags":  [
+                     "pagination",
+                     "state",
+                     "effects"
+                 ],
+        "minutes":  45,
+        "code":  "import { useEffect, useState } from \u0027react\u0027;\n\nexport default function ReportRows({ reportId }) {\n  const [page, setPage] = useState(1);\n  const [rows, setRows] = useState([]);\n\n  useEffect(() =\u003e {\n    setPage(1);\n  }, [reportId]);\n\n  useEffect(() =\u003e {\n    fetch(`/api/reports/${reportId}/rows?page=${page}`)\n      .then((response) =\u003e response.json())\n      .then((data) =\u003e setRows(data.rows));\n  }, [reportId, page]);\n\n  return \u003cul\u003e{rows.map((row) =\u003e \u003cli key={row.id}\u003e{row.label}\u003c/li\u003e)}\u003c/ul\u003e;\n}",
+        "requirements":  [
+                             "Avoid rendering or fetching an intermediate page after reportId changes.",
+                             "Reset pagination atomically or derive it from the selected report state.",
+                             "Ignore responses belonging to a previous report or page.",
+                             "Show loading, empty, and error states without flashing stale rows."
+                         ],
+        "review":  [
+                       "Why can two effects cause an extra render and request when reportId changes?",
+                       "Could keying the component by reportId or combining state updates solve the reset more clearly?",
+                       "What identifies a response as current in the effect?"
+                   ],
+        "rubric":  [
+                       "Recognizes the reset effect causes reportId/page state to settle across multiple renders.",
+                       "Combines reset with data invalidation, uses a keyed child, or derives a request key so stale pages are not fetched.",
+                       "Adds AbortController or report/page validation in the response handler.",
+                       "Clears or guards rows so old report data cannot flash during loading."
+                   ]
+    },
+    {
+        "id":  17,
+        "level":  9,
+        "title":  "Context Action Identity Causes Infinite Effect Loop",
+        "tags":  [
+                     "context",
+                     "effects",
+                     "React",
+                     "state"
+                 ],
+        "minutes":  50,
+        "code":  "import React, { createContext, useContext, useEffect, useState } from \u0027react\u0027;\n\nconst DispatchContext = createContext(null);\n\nexport function Provider({ children }) {\n  const [count, setCount] = useState(0);\n  const actions = { increment: () =\u003e setCount(count + 1) };\n  return \u003cDispatchContext.Provider value={actions}\u003e{children}\u003c/DispatchContext.Provider\u003e;\n}\n\nexport function Counter() {\n  const actions = useContext(DispatchContext);\n\n  useEffect(() =\u003e {\n    const id = setInterval(actions.increment, 1000);\n    return () =\u003e clearInterval(id);\n  }, [actions]);\n\n  return \u003coutput\u003eCount\u003c/output\u003e;\n}",
+        "requirements":  [
+                             "Explain why a fresh actions object re-runs an effect depending on it.",
+                             "Stabilize action identity without using stale count values in callbacks.",
+                             "Use a functional updater or reducer so the interval increments correctly.",
+                             "Verify cleanup still occurs when the provider re-renders for unrelated state."
+                         ],
+        "review":  [
+                       "Is the effect bug caused by actions identity or by count capture?",
+                       "Should context actions depend on rendering state at all?",
+                       "How can useCallback, useState updater form, or a reducer preserve stable references?"
+                   ],
+        "rubric":  [
+                       "Identifies the newly created actions object as the dependency change source.",
+                       "Uses a functional setCount((current) =\u003e current + 1) or reducer dispatch, removing count from action dependencies.",
+                       "Memoizes or otherwise stabilizes context action identity appropriately.",
+                       "Explains that interval cleanup should not restart solely because unrelated provider state changed."
+                   ]
+    },
+    {
+        "id":  18,
+        "level":  9,
+        "title":  "Generic API Client Erases Discriminated Errors",
+        "tags":  [
+                     "TypeScript",
+                     "generics",
+                     "API",
+                     "errors"
+                 ],
+        "minutes":  50,
+        "code":  "type ApiResult\u003cT\u003e =\n  | { ok: true; data: T }\n  | { ok: false; error: { code: string; message: string } };\n\nasync function request\u003cT\u003e(url: string, init?: RequestInit): Promise\u003cT\u003e {\n  const response = await fetch(url, init);\n  const payload = await response.json() as ApiResult\u003cT\u003e;\n  if (payload.ok) return payload.data;\n  throw payload.error.message;\n}\n\nexport async function saveNote(id: string, text: string) {\n  return request(`/api/notes/${id}`, {\n    method: \u0027PUT\u0027,\n    body: JSON.stringify({ text })\n  });\n}",
+        "requirements":  [
+                             "Preserve typed success data while giving callers a structured failure representation.",
+                             "Do not throw a bare string where callers expect an ApiError or discriminated result.",
+                             "Set the JSON content type appropriately and parse failures safely.",
+                             "Handle non-2xx transport/server responses that may not contain the expected envelope."
+                         ],
+        "review":  [
+                       "Why does throwing payload.error.message lose code and type information?",
+                       "Should request return a discriminated result or throw a custom Error subclass?",
+                       "What runtime validation protects the response.json assertion?"
+                   ],
+        "rubric":  [
+                       "Defines or uses a structured ApiError and throws it with code and message, or returns the full discriminated envelope.",
+                       "Updates saveNote callers or types so failure data remains accessible.",
+                       "Checks response.ok/status and handles invalid envelopes or parsing errors.",
+                       "Preserves generic T for successful data and avoids unsafe any casts."
+                   ]
+    },
+    {
+        "id":  19,
+        "level":  10,
+        "title":  "Upload Retry Restarts From the Wrong Offset",
+        "tags":  [
+                     "upload",
+                     "resume",
+                     "state",
+                     "JavaScript"
+                 ],
+        "minutes":  55,
+        "code":  "class UploadSession {\n  constructor(file, endpoint) {\n    this.file = file;\n    this.endpoint = endpoint;\n    this.offset = 0;\n  }\n\n  async start() {\n    const blob = this.file.slice(this.offset);\n    const response = await fetch(this.endpoint, {\n      method: \u0027POST\u0027,\n      headers: {\n        \u0027Content-Type\u0027: this.file.type,\n        \u0027Content-Range\u0027: `bytes ${this.offset}-${this.file.size}/\n      `\n      },\n      body: blob\n    });\n\n    if (!response.ok) throw new Error(\u0027Upload failed\u0027);\n    this.offset = this.file.size;\n  }\n}",
+        "requirements":  [
+                             "Correct the Content-Range byte boundaries and endpoint semantics.",
+                             "Resume from the server-confirmed offset rather than assuming the whole file was accepted.",
+                             "Retry with appropriate backoff while preserving cancellation and progress state.",
+                             "Validate file size, chunk size, and server acceptance before marking completion.",
+                             "Avoid exposing credentials or upload tokens in client-visible errors."
+                         ],
+        "review":  [
+                       "What does the malformed template literal and range header prevent the server from parsing?",
+                       "Should offset be advanced from response metadata or local file size?",
+                       "How does retry interact with duplicate chunks and idempotency?"
+                   ],
+        "rubric":  [
+                       "Produces a valid inclusive byte range such as bytes start-end/total without newline corruption.",
+                       "Advances offset using server-confirmed progress or response headers rather than blindly setting file.size on any ok response.",
+                       "Bounds retries, handles cancellation, and updates progress consistently.",
+                       "Validates file/chunk limits and explains idempotency or duplicate-upload risks."
+                   ]
+    },
+    {
+        "id":  20,
+        "level":  10,
+        "title":  "Polling Hook Races Response Order and Leaks on Reconnect",
+        "tags":  [
+                     "custom hooks",
+                     "polling",
+                     "races",
+                     "cleanup"
+                 ],
+        "minutes":  60,
+        "code":  "import { useEffect, useState } from \u0027react\u0027;\n\nfunction usePolling(url, interval = 5000) {\n  const [data, setData] = useState([]);\n\n  useEffect(() =\u003e {\n    async function load() {\n      const response = await fetch(url);\n      const json = await response.json();\n      setData(json.items);\n    }\n\n    load();\n    const timer = setInterval(load, interval);\n  }, [url, interval]);\n\n  return data;\n}\n\nexport default function Ticker() {\n  const items = usePolling(\u0027/api/ticks\u0027);\n  return \u003cul\u003e{items.map((item) =\u003e \u003cli key={item.id}\u003e{item.text}\u003c/li\u003e)}\u003c/ul\u003e;\n}",
+        "requirements":  [
+                             "Clear the interval on URL changes, unmount, or hook reconfiguration.",
+                             "Prevent an older in-flight response from overwriting newer polling data.",
+                             "Avoid overlapping polls when a request takes longer than the interval.",
+                             "Handle non-ok responses, network failures, and empty item arrays with retry/backoff.",
+                             "Keep list keys stable and avoid state updates after unmount."
+                         ],
+        "review":  [
+                       "Why can setInterval overlap with a slow async load?",
+                       "What token or controller should be captured per request?",
+                       "Should polling use recursive timeouts instead of setInterval, and why?"
+                   ],
+        "rubric":  [
+                       "Returns clearInterval or replaces it with cancellable recursive scheduling.",
+                       "Uses AbortController, a request sequence number, or URL validation before setData.",
+                       "Prevents overlapping requests via an active flag, lock, or timeout scheduling.",
+                       "Checks response.ok and handles failures/backoff without unhandled rejections.",
+                       "Cleans up on unmount and URL/interval changes."
+                   ]
+    }
+]
