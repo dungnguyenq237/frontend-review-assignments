@@ -110,5 +110,6 @@ function start(port,review,autoClose=false){
  server.once('close',cleanup)
  return server
 }
+start.items=items
 module.exports=start
 if(require.main===module)start(Number(process.env.REVIEWLAB_PORT)||3210,undefined,true)
