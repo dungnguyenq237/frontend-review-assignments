@@ -1,0 +1,668 @@
+{
+ "id": "beginner-2",
+ "level": "beginner",
+ "number": 2,
+ "questions": [
+  {
+   "type": "output",
+   "topic": "javascript",
+   "q": {
+    "vi": "Đoạn code sau in ra gì?",
+    "en": "What does this code log?"
+   },
+   "code": "const nums = [10, 9, 1];\nnums.sort();\nconsole.log(nums);",
+   "options": [
+    {
+     "vi": "`[1, 9, 10]`",
+     "en": "`[1, 9, 10]`"
+    },
+    {
+     "vi": "`[1, 10, 9]`",
+     "en": "`[1, 10, 9]`"
+    },
+    {
+     "vi": "`[10, 9, 1]`",
+     "en": "`[10, 9, 1]`"
+    },
+    {
+     "vi": "`[9, 10, 1]`",
+     "en": "`[9, 10, 1]`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "`sort()` không có hàm so sánh sẽ chuyển từng phần tử thành chuỗi rồi so sánh theo mã UTF-16, nên \"1\" < \"10\" < \"9\" và kết quả là `[1, 10, 9]`. Nó cũng sắp xếp tại chỗ (thay đổi mảng gốc). Muốn sắp xếp số đúng thứ tự, hãy dùng `nums.sort((a, b) => a - b)`; `[1, 9, 10]` chỉ đúng khi có hàm so sánh số.",
+    "en": "Without a compare function, `sort()` converts each element to a string and compares UTF-16 code units, so \"1\" < \"10\" < \"9\" and the result is `[1, 10, 9]`. It also sorts in place and mutates the original array. To sort numbers numerically you need `nums.sort((a, b) => a - b)`; `[1, 9, 10]` would only appear with that comparator."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "react",
+   "q": {
+    "vi": "Trong React, component con được phép đổi giá trị của prop nhận từ cha bằng cách gán `props.title = \"Mới\"`.",
+    "en": "In React, a child component is allowed to change a prop it receives from its parent by assigning `props.title = \"New\"`."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Sai. Props là chỉ đọc: component phải coi chúng như dữ liệu bất biến (React còn đóng băng object props trong dev). Nếu cần giá trị thay đổi, cha truyền giá trị mới xuống, con giữ state riêng bằng `useState`, hoặc con gọi một callback prop để báo cho cha cập nhật.",
+    "en": "False. Props are read-only: a component must treat them as immutable data (React even freezes the props object in development). If a value needs to change, the parent passes a new value down, the child keeps its own `useState`, or the child calls a callback prop so the parent can update its state."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "html",
+   "q": {
+    "vi": "Thuộc tính nào của `<label>` phải khớp với `id` của ô nhập để bấm vào nhãn sẽ focus vào ô đó?",
+    "en": "Which attribute of `<label>` must match the `id` of a form control so clicking the label focuses that control?"
+   },
+   "options": [
+    {
+     "vi": "`name`",
+     "en": "`name`"
+    },
+    {
+     "vi": "`rel`",
+     "en": "`rel`"
+    },
+    {
+     "vi": "`for`",
+     "en": "`for`"
+    },
+    {
+     "vi": "`type`",
+     "en": "`type`"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Thuộc tính `for` của `<label>` trỏ tới `id` của control tương ứng, nhờ đó bấm vào nhãn sẽ focus ô nhập và trình đọc màn hình đọc đúng tên trường. Cách khác là bọc input trong label. `name` dùng cho dữ liệu gửi đi của form, `rel` dùng cho link, còn `type` quy định kiểu của input.",
+    "en": "The `for` attribute of a `<label>` points to the `id` of its control, so clicking the label focuses the input and screen readers announce the right field name. Wrapping the input inside the label also works. `name` identifies submitted form data, `rel` belongs to links, and `type` sets the input kind."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "css",
+   "q": {
+    "vi": "Những cách nào sau đây là cách hợp lệ để áp dụng CSS cho một trang HTML? Chọn tất cả đáp án đúng.",
+    "en": "Which of the following are valid ways to apply CSS to an HTML page? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "`<css src=\"styles.css\"></css>`",
+     "en": "`<css src=\"styles.css\"></css>`"
+    },
+    {
+     "vi": "`<link rel=\"stylesheet\" href=\"styles.css\">`",
+     "en": "`<link rel=\"stylesheet\" href=\"styles.css\">`"
+    },
+    {
+     "vi": "Phần tử `<style>` trong `<head>`",
+     "en": "An element `<style>` inside `<head>`"
+    },
+    {
+     "vi": "`<script type=\"text/css\" src=\"styles.css\"></script>`",
+     "en": "`<script type=\"text/css\" src=\"styles.css\"></script>`"
+    },
+    {
+     "vi": "Thuộc tính `style` gắn trực tiếp trên phần tử",
+     "en": "The inline `style` attribute on an element"
+    }
+   ],
+   "answer": [
+    1,
+    2,
+    4
+   ],
+   "explain": {
+    "vi": "Ba cách chuẩn là thẻ `<link rel=\"stylesheet\">` tới file ngoài, phần tử `<style>` chứa CSS nhúng, và thuộc tính `style` inline. Thẻ `<css>` không tồn tại trong HTML, và `<script type=\"text/css\">` không phải cách nạp stylesheet: script sẽ không áp dụng CSS lên trang.",
+    "en": "The three standard ways are a `<link rel=\"stylesheet\">` to an external file, an embedded `<style>` element, and the inline `style` attribute. There is no `<css>` element in HTML, and `<script type=\"text/css\">` is not a way to load a stylesheet: the browser will not apply it as CSS."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "react",
+   "q": {
+    "vi": "Bấm nút nhưng số đếm trên nhãn không bao giờ cập nhật. Lỗi nằm ở đâu?",
+    "en": "Clicking the button never updates the count in the label. What is the problem?"
+   },
+   "code": "function Cart() {\n  const [items, setItems] = useState([]);\n\n  function addItem(item) {\n    items.push(item);\n    setItems(items);\n  }\n\n  return (\n    <button onClick={() => addItem('book')}>\n      Add ({items.length})\n    </button>\n  );\n}",
+   "options": [
+    {
+     "vi": "`useState` không thể chứa mảng, phải dùng `useRef`",
+     "en": "`useState` cannot hold arrays; you must use `useRef`"
+    },
+    {
+     "vi": "`onClick` bắt buộc gọi `setItems` trực tiếp, không được gọi qua hàm trung gian",
+     "en": "`onClick` must call `setItems` directly, not through a helper function"
+    },
+    {
+     "vi": "Mảng bị sửa trực tiếp bằng `push` rồi truyền lại cùng tham chiếu cho `setItems`, nên React thấy không đổi; cần truyền mảng mới như `[...items, item]`",
+     "en": "The array is mutated with `push` and the same reference is passed to `setItems`, so React sees no change; pass a new array such as `[...items, item]`"
+    },
+    {
+     "vi": "`items.length` chỉ được đọc sau khi effect chạy nên phải bọc trong `useEffect`",
+     "en": "`items.length` is only read after effects run, so it has to be wrapped in `useEffect`"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "React so sánh state mới và cũ bằng `Object.is`. Vì `push` sửa trực tiếp mảng cũ rồi `setItems(items)` đưa lại đúng tham chiếu đó, React coi như không có thay đổi và bỏ qua render. State phải được cập nhật theo kiểu bất biến: `setItems([...items, item])`. Mảng hoàn toàn dùng được trong `useState`, và gọi setter qua hàm trung gian không có vấn đề gì.",
+    "en": "React compares old and new state with `Object.is`. Because `push` mutates the old array and `setItems(items)` hands back the very same reference, React sees no change and skips the re-render. State must be updated immutably: `setItems([...items, item])`. Arrays work fine in `useState`, and calling a setter from a helper function is perfectly valid."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "typescript",
+   "q": {
+    "vi": "Kiểu nào nên dùng cho giá trị chưa biết kiểu, để TypeScript bắt buộc bạn thu hẹp (narrow) kiểu trước khi sử dụng?",
+    "en": "Which type should you use for a value whose type is not known yet, so TypeScript forces you to narrow it before use?"
+   },
+   "options": [
+    {
+     "vi": "`unknown`",
+     "en": "`unknown`"
+    },
+    {
+     "vi": "`any`",
+     "en": "`any`"
+    },
+    {
+     "vi": "`never`",
+     "en": "`never`"
+    },
+    {
+     "vi": "`void`",
+     "en": "`void`"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "`unknown` là phiên bản an toàn của `any`: bạn có thể gán mọi thứ vào nó nhưng phải kiểm tra (`typeof`, `instanceof`, type guard) rồi mới dùng. `any` tắt hẳn việc kiểm tra kiểu. `never` biểu diễn giá trị không bao giờ xảy ra, còn `void` nghĩa là hàm không trả về giá trị.",
+    "en": "`unknown` is the type-safe counterpart of `any`: you can assign anything to it, but you must check it (`typeof`, `instanceof`, a type guard) before using it. `any` switches type checking off entirely. `never` represents values that cannot occur, and `void` means a function returns nothing useful."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "performance",
+   "q": {
+    "vi": "Thêm `loading=\"lazy\"` vào thẻ `<img>` nằm khá xa phía dưới màn hình đầu tiên cho phép trình duyệt hoãn tải ảnh đó cho tới khi người dùng cuộn gần tới.",
+    "en": "Adding `loading=\"lazy\"` to an `<img>` that sits far below the first screen lets the browser postpone fetching it until the user scrolls near it."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Đúng. Lazy loading gốc của trình duyệt giúp giảm dữ liệu tải ban đầu và tiết kiệm băng thông cho ảnh người dùng có thể không bao giờ thấy. Lưu ý quan trọng: không nên lazy-load ảnh hero/LCP nằm trong màn hình đầu tiên vì sẽ làm LCP chậm đi.",
+    "en": "True. Native lazy loading reduces the initial download and saves bandwidth on images the user may never see. One important caveat: do not lazy-load the hero/LCP image that is visible in the first viewport, because that makes Largest Contentful Paint slower."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "nextjs",
+   "q": {
+    "vi": "Trong App Router của Next.js, file đặc biệt nào bao bọc các trang con bên dưới và giữ nguyên trạng thái khi người dùng chuyển giữa các route con đó?",
+    "en": "In the Next.js App Router, which special file wraps the pages below it and keeps its state when users navigate between those child routes?"
+   },
+   "options": [
+    {
+     "vi": "`template.tsx`",
+     "en": "`template.tsx`"
+    },
+    {
+     "vi": "`loading.tsx`",
+     "en": "`loading.tsx`"
+    },
+    {
+     "vi": "`page.tsx`",
+     "en": "`page.tsx`"
+    },
+    {
+     "vi": "`layout.tsx`",
+     "en": "`layout.tsx`"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "`layout.tsx` bọc các route con, được chia sẻ giữa chúng và không bị mount lại khi điều hướng nên state (ví dụ ô tìm kiếm, sidebar) được giữ. `template.tsx` trông giống nhưng tạo instance mới ở mỗi lần điều hướng. `loading.tsx` là fallback Suspense, còn `page.tsx` là UI riêng của route.",
+    "en": "`layout.tsx` wraps child routes, is shared between them and is not re-mounted on navigation, so its state (a search box, a sidebar) is preserved. `template.tsx` looks similar but creates a fresh instance on every navigation. `loading.tsx` is a Suspense fallback, and `page.tsx` is the unique UI of a route."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "css",
+   "q": {
+    "vi": "Văn bản của đoạn `<p>` có màu gì?",
+    "en": "What color is the paragraph text?"
+   },
+   "code": "<style>\n  p { color: blue; }\n  .note { color: green; }\n  #intro { color: red; }\n</style>\n<p id=\"intro\" class=\"note\">Hello</p>",
+   "options": [
+    {
+     "vi": "Xanh dương (`blue`)",
+     "en": "Blue"
+    },
+    {
+     "vi": "Xanh lá (`green`)",
+     "en": "Green"
+    },
+    {
+     "vi": "Đỏ (`red`)",
+     "en": "Red"
+    },
+    {
+     "vi": "Đen mặc định, vì các luật xung đột nên triệt tiêu nhau",
+     "en": "Default black, because the conflicting rules cancel each other out"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Khi nhiều luật cùng áp dụng, trình duyệt chọn luật có độ ưu tiên (specificity) cao nhất: id (`#intro`) > class (`.note`) > selector phần tử (`p`). Vì vậy `red` thắng, bất kể thứ tự viết. Các luật xung đột không triệt tiêu nhau; luôn có đúng một giá trị thắng trong cascade.",
+    "en": "When several rules match, the browser picks the one with the highest specificity: id (`#intro`) beats class (`.note`) beats element selector (`p`). So `red` wins regardless of source order. Conflicting rules do not cancel each other out; the cascade always produces exactly one winning value."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "frontend-essentials",
+   "q": {
+    "vi": "Những mã trạng thái HTTP nào sau đây là lỗi phía client (nhóm 4xx)? Chọn tất cả đáp án đúng.",
+    "en": "Which of these HTTP status codes indicate a client error (the 4xx range)? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "`302`",
+     "en": "`302`"
+    },
+    {
+     "vi": "`401`",
+     "en": "`401`"
+    },
+    {
+     "vi": "`503`",
+     "en": "`503`"
+    },
+    {
+     "vi": "`404`",
+     "en": "`404`"
+    },
+    {
+     "vi": "`429`",
+     "en": "`429`"
+    }
+   ],
+   "answer": [
+    1,
+    3,
+    4
+   ],
+   "explain": {
+    "vi": "`401` (chưa xác thực), `404` (không tìm thấy tài nguyên) và `429` (gửi quá nhiều request) đều thuộc 4xx, tức yêu cầu của client có vấn đề. `302` là chuyển hướng tạm thời thuộc nhóm 3xx, còn `503` (dịch vụ không khả dụng) thuộc 5xx, lỗi phía server.",
+    "en": "`401` (not authenticated), `404` (resource not found) and `429` (too many requests) all belong to 4xx, meaning the client request is at fault. `302` is a temporary redirect in the 3xx group, and `503` (service unavailable) is a 5xx server-side error."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "javascript",
+   "q": {
+    "vi": "Code này ném `TypeError: Cannot read properties of undefined`. Nguyên nhân là gì?",
+    "en": "This code throws `TypeError: Cannot read properties of undefined`. Why?"
+   },
+   "code": "const prices = [10, 20, 30];\nconst doubled = prices.forEach((p) => p * 2);\nconsole.log(doubled[0]);",
+   "options": [
+    {
+     "vi": "Mảng khai báo bằng `const` thì không thể duyệt bằng callback",
+     "en": "A `const` array cannot be iterated with a callback"
+    },
+    {
+     "vi": "Arrow function `p => p * 2` cần có `return` rõ ràng thì mới trả về giá trị",
+     "en": "The arrow function `p => p * 2` needs an explicit `return` to give back a value"
+    },
+    {
+     "vi": "`doubled` được dùng trước khi khởi tạo (temporal dead zone)",
+     "en": "`doubled` is used before it is initialized (temporal dead zone)"
+    },
+    {
+     "vi": "`forEach` luôn trả về `undefined`; muốn có mảng mới phải dùng `map`",
+     "en": "`forEach` always returns `undefined`; use `map` to get a new array"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "`Array.prototype.forEach` chỉ chạy callback cho tác dụng phụ và luôn trả về `undefined`, nên `doubled[0]` đọc thuộc tính của `undefined`. Sửa bằng `prices.map(p => p * 2)`. Arrow function có thân biểu thức tự trả về giá trị nên không cần `return`, và `const` chỉ cấm gán lại biến chứ không cấm duyệt mảng.",
+    "en": "`Array.prototype.forEach` only runs the callback for side effects and always returns `undefined`, so `doubled[0]` reads a property of `undefined`. Fix it with `prices.map(p => p * 2)`. An arrow function with an expression body returns implicitly so it needs no `return`, and `const` only forbids reassigning the variable, not iterating the array."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "state-management",
+   "q": {
+    "vi": "Tính năng có sẵn nào của React cho phép chia sẻ một giá trị (như theme hay người dùng hiện tại) cho nhiều component lồng sâu mà không phải truyền props qua từng tầng?",
+    "en": "Which built-in React feature lets you share a value (such as a theme or the current user) with many deeply nested components without passing props through every level?"
+   },
+   "options": [
+    {
+     "vi": "`useRef`",
+     "en": "`useRef`"
+    },
+    {
+     "vi": "Context API (`createContext` và `useContext`)",
+     "en": "Context API (`createContext` and `useContext`)"
+    },
+    {
+     "vi": "`useMemo`",
+     "en": "`useMemo`"
+    },
+    {
+     "vi": "`React.memo`",
+     "en": "`React.memo`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Context cho phép Provider ở trên cao cung cấp giá trị, và bất kỳ component nào bên dưới gọi `useContext` đều đọc được, tránh \"prop drilling\". `useRef` giữ giá trị có thể thay đổi mà không render lại, `useMemo` ghi nhớ kết quả tính toán và `React.memo` bỏ qua render lại khi props không đổi; không cái nào chia sẻ dữ liệu giữa các tầng.",
+    "en": "Context lets a Provider high in the tree supply a value that any descendant can read with `useContext`, avoiding \"prop drilling\". `useRef` keeps a mutable value without re-rendering, `useMemo` caches a computed result and `React.memo` skips re-rendering when props are unchanged; none of them shares data across levels."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "typescript",
+   "q": {
+    "vi": "Các khai báo `interface` của TypeScript vẫn còn trong JavaScript sau khi biên dịch, nên có thể kiểm tra lúc chạy bằng `x instanceof MyInterface`.",
+    "en": "TypeScript `interface` declarations are kept in the compiled JavaScript, so you can check them at runtime with `x instanceof MyInterface`."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Sai. Kiểu và interface chỉ tồn tại lúc biên dịch và bị xóa hoàn toàn (type erasure), nên `instanceof MyInterface` không hợp lệ. Để kiểm tra lúc chạy, hãy viết type guard (ví dụ kiểm tra thuộc tính bằng `in`) hoặc dùng thư viện validate như Zod.",
+    "en": "False. Types and interfaces exist only at compile time and are completely erased (type erasure), so `instanceof MyInterface` is not valid. For runtime checks, write a type guard (for example testing properties with `in`) or use a validation library such as Zod."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "seo",
+   "q": {
+    "vi": "Những yếu tố nào sau đây giúp công cụ tìm kiếm hiểu và hiển thị trang của bạn? Chọn tất cả đáp án đúng.",
+    "en": "Which of the following help search engines understand and present your page? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "Thẻ `<title>` riêng biệt và mô tả rõ nội dung",
+     "en": "A unique, descriptive `<title>`"
+    },
+    {
+     "vi": "`<meta name=\"keywords\">` nhồi thật nhiều từ khóa",
+     "en": "A `<meta name=\"keywords\">` stuffed with many terms"
+    },
+    {
+     "vi": "`<meta name=\"description\">` tóm tắt trang",
+     "en": "A `<meta name=\"description\">` that summarizes the page"
+    },
+    {
+     "vi": "`<link rel=\"canonical\">` chỉ ra URL chính",
+     "en": "A `<link rel=\"canonical\">` pointing to the preferred URL"
+    },
+    {
+     "vi": "Chữ trắng trên nền trắng chứa thêm từ khóa",
+     "en": "White-on-white hidden text containing extra keywords"
+    }
+   ],
+   "answer": [
+    0,
+    2,
+    3
+   ],
+   "explain": {
+    "vi": "Title rõ ràng, meta description (thường được dùng làm đoạn trích) và canonical (gom các URL trùng nội dung) đều giúp việc lập chỉ mục và hiển thị. `meta keywords` đã bị Google bỏ qua từ lâu, còn chữ ẩn là kỹ thuật nhồi từ khóa vi phạm chính sách và có thể bị phạt.",
+    "en": "A clear title, a meta description (often used for the snippet) and a canonical link (which consolidates duplicate URLs) all help indexing and presentation. `meta keywords` has been ignored by Google for years, and hidden text is keyword stuffing that violates search policies and can be penalized."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "micro-frontend",
+   "q": {
+    "vi": "Ý tưởng cốt lõi của kiến trúc micro-frontend là gì?",
+    "en": "What is the core idea of a micro-frontend architecture?"
+   },
+   "options": [
+    {
+     "vi": "Biên dịch toàn bộ frontend thành một file nhị phân nhỏ bằng WebAssembly",
+     "en": "Compile the whole frontend into one tiny binary with WebAssembly"
+    },
+    {
+     "vi": "Chỉ dùng các component thật nhỏ bên trong một ứng dụng React duy nhất",
+     "en": "Only use very small components inside a single React application"
+    },
+    {
+     "vi": "Chia một giao diện web lớn thành các phần nhỏ do các team khác nhau sở hữu, phát triển và triển khai độc lập",
+     "en": "Split a large web UI into smaller parts that different teams own, build and deploy independently"
+    },
+    {
+     "vi": "Thay CSS bằng một thư viện style nhẹ hơn",
+     "en": "Replace CSS with a lighter styling library"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Micro-frontend áp dụng tư duy microservices cho giao diện: mỗi team sở hữu một lát cắt (trang, tính năng) từ code tới deploy, rồi các lát cắt được ghép lại lúc build hoặc lúc chạy. Mục tiêu là mở rộng tổ chức và release độc lập, không phải chia nhỏ component trong một app, không liên quan WebAssembly hay CSS.",
+    "en": "Micro-frontends apply the microservices mindset to the UI: each team owns a slice (a page or feature) from code to deployment, and the slices are composed at build time or at runtime. The goal is organizational scaling and independent releases, not splitting components inside one app, and it has nothing to do with WebAssembly or CSS."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "react",
+   "q": {
+    "vi": "Với `messages = []`, thẻ `<div>` chứa gì trong DOM?",
+    "en": "With `messages = []`, what does the `<div>` contain in the DOM?"
+   },
+   "code": "function Inbox({ messages }) {\n  return (\n    <div>\n      {messages.length && <p>You have mail</p>}\n    </div>\n  );\n}\n\n// rendered as: <Inbox messages={[]} />",
+   "options": [
+    {
+     "vi": "Không có gì, `<div>` rỗng",
+     "en": "Nothing, the `<div>` is empty"
+    },
+    {
+     "vi": "Chữ `0`",
+     "en": "The text `0`"
+    },
+    {
+     "vi": "Đoạn `<p>You have mail</p>`",
+     "en": "The `<p>You have mail</p>` element"
+    },
+    {
+     "vi": "React ném lỗi vì render một số",
+     "en": "React throws because a number is rendered"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "`messages.length && <p>...</p>` có giá trị `0 && ...`, và `&&` trả về toán hạng falsy đầu tiên, tức số `0`. React không render `false`, `null`, `undefined` nhưng vẫn render số `0` thành chữ \"0\". Cách sửa: `messages.length > 0 && ...` hoặc dùng toán tử ba ngôi.",
+    "en": "`messages.length && <p>...</p>` evaluates `0 && ...`, and `&&` returns the first falsy operand, the number `0`. React skips `false`, `null` and `undefined`, but it does render the number `0` as the text \"0\". The fix is `messages.length > 0 && ...` or a ternary."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "build-tools",
+   "q": {
+    "vi": "Trong `package.json`, công cụ chỉ cần cho việc build hoặc test (ví dụ bundler, test runner) thường được khai báo ở đâu?",
+    "en": "In `package.json`, where is a tool that is only needed to build or test the project (for example a bundler or test runner) normally listed?"
+   },
+   "options": [
+    {
+     "vi": "`devDependencies`",
+     "en": "`devDependencies`"
+    },
+    {
+     "vi": "`dependencies`",
+     "en": "`dependencies`"
+    },
+    {
+     "vi": "`peerDependencies`",
+     "en": "`peerDependencies`"
+    },
+    {
+     "vi": "`scripts`",
+     "en": "`scripts`"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "`devDependencies` dành cho gói chỉ cần trong lúc phát triển (bundler, linter, test runner, type checker) và không cài khi cài với cờ production. `dependencies` là gói cần lúc chạy, `peerDependencies` khai báo gói mà thư viện mong người dùng cung cấp, còn `scripts` chỉ chứa lệnh, không khai báo gói.",
+    "en": "`devDependencies` is for packages needed only during development (bundlers, linters, test runners, type checkers) and they are skipped on a production-only install. `dependencies` are needed at runtime, `peerDependencies` declare packages a library expects the consumer to provide, and `scripts` only holds commands, not packages."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "css",
+   "q": {
+    "vi": "Các mục trong toolbar không xếp thành hàng và không có khoảng cách. Nguyên nhân là gì?",
+    "en": "The toolbar items are not laid out in a row and have no gap. What is the cause?"
+   },
+   "code": ".toolbar {\n  display: flex\n  gap: 12px;\n  padding: 8px;\n}",
+   "options": [
+    {
+     "vi": "`gap` chỉ hoạt động với `display: grid`",
+     "en": "`gap` only works with `display: grid`"
+    },
+    {
+     "vi": "Thiếu dấu chấm phẩy sau `flex`, nên trình duyệt đọc `flex gap: 12px` thành một khai báo sai và bỏ qua nó",
+     "en": "A semicolon is missing after `flex`, so the browser parses `flex gap: 12px` as one invalid declaration and drops it"
+    },
+    {
+     "vi": "`padding` phải đặt trước `display`",
+     "en": "`padding` must be written before `display`"
+    },
+    {
+     "vi": "Flex container bắt buộc phải có `width` tường minh",
+     "en": "A flex container requires an explicit `width`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Thiếu `;` khiến CSS được đọc là `display: flex gap: 12px;`, một giá trị không hợp lệ cho `display`, nên cả khai báo bị bỏ và container không thành flex (đồng thời `gap` cũng mất). `gap` hiện hoạt động với cả flex lẫn grid, thứ tự khai báo không quan trọng, và flex container không cần `width` tường minh.",
+    "en": "The missing `;` makes the parser read `display: flex gap: 12px;`, which is an invalid value for `display`, so the whole declaration is dropped: the container is not flex and the `gap` is lost too. `gap` works with both flex and grid, declaration order does not matter, and a flex container does not need an explicit `width`."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "javascript",
+   "q": {
+    "vi": "Đoạn code sau in ra gì?",
+    "en": "What does this code log?"
+   },
+   "code": "const { name, role = 'guest' } = { name: 'Lan' };\nconsole.log(name, role);",
+   "options": [
+    {
+     "vi": "`Lan guest`",
+     "en": "`Lan guest`"
+    },
+    {
+     "vi": "`Lan undefined`",
+     "en": "`Lan undefined`"
+    },
+    {
+     "vi": "`undefined guest`",
+     "en": "`undefined guest`"
+    },
+    {
+     "vi": "`TypeError`",
+     "en": "`TypeError`"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Trong destructuring, giá trị mặc định `role = 'guest'` được dùng khi thuộc tính tương ứng là `undefined` (ở đây object không có `role`). `name` lấy `'Lan'` từ object, nên `console.log` in `Lan guest`. Không có lỗi vì vế phải là một object hợp lệ.",
+    "en": "In destructuring, the default `role = 'guest'` is used when the matching property is `undefined` (here the object has no `role`). `name` takes `'Lan'` from the object, so `console.log` prints `Lan guest`. There is no error because the right-hand side is a valid object."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "performance",
+   "q": {
+    "vi": "Chỉ số Core Web Vital nào đã thay thế First Input Delay (FID) vào tháng 3/2024, đo độ phản hồi với các tương tác của người dùng trong suốt lượt truy cập?",
+    "en": "Which Core Web Vital replaced First Input Delay (FID) in March 2024 and measures how responsive a page is to user interactions throughout the visit?"
+   },
+   "options": [
+    {
+     "vi": "LCP (Largest Contentful Paint)",
+     "en": "LCP (Largest Contentful Paint)"
+    },
+    {
+     "vi": "CLS (Cumulative Layout Shift)",
+     "en": "CLS (Cumulative Layout Shift)"
+    },
+    {
+     "vi": "TTFB (Time to First Byte)",
+     "en": "TTFB (Time to First Byte)"
+    },
+    {
+     "vi": "INP (Interaction to Next Paint)",
+     "en": "INP (Interaction to Next Paint)"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "INP quan sát độ trễ từ lúc người dùng tương tác (click, chạm, gõ phím) tới khi khung hình kế tiếp được vẽ, trên toàn bộ vòng đời trang, trong khi FID chỉ đo độ trễ của lần tương tác đầu. LCP đo tốc độ hiển thị nội dung chính, CLS đo độ ổn định bố cục, và TTFB không phải Core Web Vital.",
+    "en": "INP measures the latency from a user interaction (click, tap, key press) to the next frame being painted, across the whole page lifetime, whereas FID only measured the delay of the first interaction. LCP measures loading of the main content, CLS measures layout stability, and TTFB is not a Core Web Vital."
+   }
+  }
+ ]
+}

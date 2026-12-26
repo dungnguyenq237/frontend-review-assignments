@@ -1,0 +1,1946 @@
+@@@ Infinite Activity Feed
+--- code
+type Activity = { id: string; summary: string }
+declare function fetchFeed(feedId: string, cursor: string | null, signal?: AbortSignal): Promise<{ items: Activity[]; nextCursor: string | null }>
+
+import { useEffect, useRef, useState } from 'react'
+
+const POLL_MS = 30_000
+
+// Merge helpers dedupe by id so polling and paging can overlap safely.
+const appendNew = (prev: Activity[], page: Activity[]) => {
+  const seen = new Set(prev.map(a => a.id))
+  return [...prev, ...page.filter(a => !seen.has(a.id))]
+}
+const prependNew = (prev: Activity[], fresh: Activity[]) => {
+  const seen = new Set(prev.map(a => a.id))
+  const add = fresh.filter(a => !seen.has(a.id))
+  return add.length ? [...add, ...prev] : prev
+}
+
+export function ActivityFeed({ feedId }: { feedId: string }) {
+  const [items, setItems] = useState<Activity[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(false)
+  const sentinel = useRef<HTMLLIElement>(null)
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    const { signal } = ctrl
+    const el = sentinel.current!
+    let cursor: string | null = null
+    let inFlight = false // synchronous guard: state is async and stale in closures
+    let done = false // server said there are no more pages
+    let timer: number | undefined
+
+    // A different feed starts from a clean slate.
+    setItems([])
+    setError(false)
+    setLoading(false)
+
+    const io = new IntersectionObserver(
+      entries => {
+        if (entries[0].isIntersecting) void loadMore()
+      },
+      { rootMargin: '300px' }, // prefetch before the user hits the end
+    )
+
+    async function loadMore() {
+      if (inFlight || done) return
+      inFlight = true
+      setLoading(true)
+      setError(false)
+      try {
+        const page = await fetchFeed(feedId, cursor, signal)
+        if (signal.aborted) return
+        cursor = page.nextCursor
+        done = cursor === null
+        setItems(prev => appendNew(prev, page.items))
+        if (done) io.disconnect()
+        else {
+          // If the sentinel is still on screen, re-observe to get another callback.
+          io.unobserve(el)
+          io.observe(el)
+        }
+      } catch {
+        if (!signal.aborted) setError(true)
+      } finally {
+        inFlight = false
+        if (!signal.aborted) setLoading(false)
+      }
+    }
+
+    async function poll() {
+      try {
+        const fresh = await fetchFeed(feedId, null, signal)
+        if (!signal.aborted) setItems(prev => prependNew(prev, fresh.items))
+      } catch {
+        // the next tick retries
+      }
+    }
+
+    const startPolling = () => {
+      if (timer === undefined) timer = window.setInterval(poll, POLL_MS)
+    }
+    const stopPolling = () => {
+      clearInterval(timer)
+      timer = undefined
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void poll() // refresh on return
+        startPolling()
+      } else stopPolling()
+    }
+
+    document.addEventListener('visibilitychange', onVisibility)
+    if (document.visibilityState === 'visible') startPolling()
+    io.observe(el)
+
+    return () => {
+      ctrl.abort()
+      io.disconnect()
+      stopPolling()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [feedId])
+
+  return (
+    <>
+      <ul>
+        {items.map(a => <li key={a.id}>{a.summary}</li>)}
+        <li ref={sentinel} aria-hidden="true" />
+      </ul>
+      {loading && <p role="status">Loading...</p>}
+      {error && <p role="alert">Could not load activity.</p>}
+    </>
+  )
+}
+--- short
+type Activity = { id: string; summary: string }
+declare function fetchFeed(feedId: string, cursor: string | null, signal?: AbortSignal): Promise<{ items: Activity[]; nextCursor: string | null }>
+
+import { useEffect, useRef, useState } from 'react'
+
+export function ActivityFeed({ feedId }: { feedId: string }) {
+  const [items, setItems] = useState<Activity[]>([])
+  const el = useRef<HTMLLIElement>(null)
+
+  useEffect(() => {
+    const ctrl = new AbortController(), { signal } = ctrl, node = el.current!
+    let cursor: string | null = null, busy = false, done = false, timer: number | undefined
+    const ids = (l: Activity[]) => new Set(l.map(a => a.id))
+    setItems([])
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && more(), { rootMargin: '300px' })
+    async function more() {
+      if (busy || done) return
+      busy = true
+      try {
+        const p = await fetchFeed(feedId, cursor, signal)
+        if (signal.aborted) return
+        done = (cursor = p.nextCursor) === null
+        setItems(l => { const s = ids(l); return [...l, ...p.items.filter(a => !s.has(a.id))] })
+        if (done) io.disconnect()
+        else { io.unobserve(node); io.observe(node) }
+      } catch {} finally { busy = false }
+    }
+    const poll = () => fetchFeed(feedId, null, signal).then(f => signal.aborted || setItems(l => { const s = ids(l), n = f.items.filter(a => !s.has(a.id)); return n.length ? [...n, ...l] : l }), () => {})
+    const start = () => { timer ??= window.setInterval(poll, 30000) }
+    const stop = () => { clearInterval(timer); timer = undefined }
+    const vis = () => document.visibilityState === 'visible' ? (poll(), start()) : stop()
+    document.addEventListener('visibilitychange', vis)
+    vis()
+    io.observe(node)
+    return () => { ctrl.abort(); io.disconnect(); stop(); document.removeEventListener('visibilitychange', vis) }
+  }, [feedId])
+
+  return <ul>{items.map(a => <li key={a.id}>{a.summary}</li>)}<li ref={el} aria-hidden="true" /></ul>
+}
+--- notes
+- [High] Observer never disconnected and re-created per cursor change — no cleanup in the effect and `cursor` in deps, so each page adds another observer that also calls `loadMore` · pages load several times and observers leak after unmount · create the observer once per `feedId` and `return () => io.disconnect()`.
+- [High] Concurrency guard reads stale state — `loading` is captured from an old closure and `setLoading` is async · the same cursor is requested twice · use an in-flight flag in a ref/closure variable.
+- [High] End of feed is not tracked — `nextCursor === null` is indistinguishable from the first page, so the last page triggers page one again forever · endless duplicate loading · keep a `done` flag, stop observing, and use `try/finally` so an error never leaves loading stuck.
+- [High] Feed switch and polling are wrong — `feedId` is missing from deps (the interval captures the initial feed) and items/cursor are not reset · users see old feed data mixed with the new feed · key the effects by `feedId`, reset state, and abort in-flight requests.
+- [Medium] Polling ignores visibility and duplicates — it runs in hidden tabs and prepends items already in the list · wasted requests and duplicate keys · pause on `visibilitychange`, refresh when visible again, dedupe by `id`.
+- [Low] `<div>` inside `<ul>` is invalid markup and there is no prefetch margin — use an `<li>` sentinel and `rootMargin`; `useInfiniteQuery` is a good alternative.
+- Tests: scroll with a slow first request and assert fetchFeed is called once per cursor; return `nextCursor: null` and assert no further calls; switch `feedId` and assert a clean list; hide the tab and advance 30s with fake timers to assert no poll; unmount and assert no timers/observers remain.
+
+@@@ API Client Auth Header
+--- code
+// lib/apiClient.ts
+import { getAccessToken } from './session'
+import { logger } from './logger'
+
+const API_ORIGIN = 'https://api.shop.example'
+
+export async function apiFetch(url: string, init: RequestInit = {}) {
+  // Resolve first, then compare the exact origin (startsWith/includes can be spoofed by api.shop.example.evil.com).
+  const target = new URL(url, API_ORIGIN)
+  const headers = new Headers(init.headers)
+
+  const token = getAccessToken()
+  if (target.origin === API_ORIGIN && token) {
+    headers.set('Authorization', 'Bearer ' + token)
+  }
+  // Do not force JSON on FormData/Blob bodies; let fetch set the right type.
+  if (typeof init.body === 'string' && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+
+  // Never log headers, bodies or query strings: logs go to a third party.
+  const safeUrl = target.origin + target.pathname
+  logger.debug('request', { url: safeUrl, method: init.method ?? 'GET' })
+
+  const res = await fetch(target, { ...init, headers })
+  if (!res.ok) {
+    logger.error('request failed', { url: safeUrl, status: res.status })
+    throw new Error('Request failed: ' + res.status)
+  }
+  if (res.status === 204 || res.status === 205) return null
+  return res.json()
+}
+
+// lib/trackClick.ts
+import * as api from './apiClient'
+
+export function trackClick(target: string) {
+  return api.apiFetch('https://collect.analytics-vendor.io/v1/events', {
+    method: 'POST',
+    body: JSON.stringify({ target, at: Date.now() }),
+  })
+}
+--- short
+// lib/apiClient.ts
+import { getAccessToken } from './session'
+import { logger } from './logger'
+
+const API = 'https://api.shop.example'
+
+export async function apiFetch(url: string, init: RequestInit = {}) {
+  const u = new URL(url, API), headers = new Headers(init.headers), token = getAccessToken()
+  if (u.origin === API && token) headers.set('Authorization', 'Bearer ' + token)
+  if (typeof init.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  const res = await fetch(u, { ...init, headers })
+  if (!res.ok) {
+    logger.error('request failed', { url: u.origin + u.pathname, status: res.status })
+    throw new Error('Request failed: ' + res.status)
+  }
+  return res.status === 204 ? null : res.json()
+}
+
+// lib/trackClick.ts
+import * as api from './apiClient'
+
+export const trackClick = (target: string) =>
+  api.apiFetch('https://collect.analytics-vendor.io/v1/events', { method: 'POST', body: JSON.stringify({ target, at: Date.now() }) })
+--- notes
+- [Critical] Access token sent to every origin — `Authorization` is set unconditionally, so `trackClick` hands the user's bearer token to `collect.analytics-vendor.io` · account takeover risk via a third party · resolve `new URL(url, base)` and add the header only when `origin === 'https://api.shop.example'` (exact match, never `startsWith`/`includes`), or use a separate client for third parties.
+- [High] Secrets written to third-party logs — both `logger.debug` and `logger.error` dump all headers including `Authorization` · tokens persist in the log vendor · log only method, path and status, redact `Authorization`/`Cookie` if headers are ever needed, and rotate tokens already logged.
+- [Medium] Signed-out requests send `Bearer null` — the header is built even when `getAccessToken()` returns null · bogus credentials and confusing 401s · set the header only when a token exists.
+- [Medium] `res.json()` throws on 204/empty bodies — no status check · endpoints like DELETE fail despite succeeding · return `null` for 204/205 (or check content-length/content-type).
+- [Low] `Content-Type: application/json` is forced — this breaks `FormData` bodies (missing multipart boundary) · set it only for string bodies when the caller has not set one.
+- Tests: call `apiFetch` with `https://api.shop.example/x`, `https://api.shop.example.evil.com/x` and the vendor URL and assert the header only appears on the first; assert logger args contain no `Authorization`; signed-out call has no header; a mocked 204 resolves; a `FormData` body keeps its multipart type.
+
+@@@ Live Connection Status Badge
+--- code
+import { useEffect, useState } from 'react'
+
+type Status = 'online' | 'offline'
+
+const PING_MS = 2000 // well inside the 10s budget
+const PONG_TIMEOUT_MS = 10000
+const MAX_BACKOFF_MS = 30000
+const PING = JSON.stringify({ type: 'ping' })
+
+export function useLiveStatus(url: string) {
+  // Neutral initial value: no `navigator` access during SSR or hydration.
+  const [status, setStatus] = useState<Status>('offline')
+
+  useEffect(() => {
+    let ws: WebSocket | null = null
+    let tick: ReturnType<typeof setInterval> | undefined
+    let retry: ReturnType<typeof setTimeout> | undefined
+    let lastPong = 0
+    let attempt = 0
+    let stopped = false
+
+    const detach = (sock: WebSocket) => {
+      sock.onopen = sock.onmessage = sock.onclose = sock.onerror = null
+    }
+
+    // Used by both close events and the pong watchdog, because a half-open socket never fires onclose quickly.
+    function drop(sock: WebSocket) {
+      if (ws !== sock) return
+      detach(sock)
+      sock.close()
+      ws = null
+      clearInterval(tick)
+      setStatus('offline')
+      if (stopped) return
+      const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** attempt++)
+      retry = setTimeout(connect, delay * (0.5 + Math.random() / 2))
+    }
+
+    function connect() {
+      if (stopped || ws) return
+      clearTimeout(retry)
+      const sock = (ws = new WebSocket(url))
+      sock.onopen = () => {
+        attempt = 0
+        lastPong = Date.now()
+        sock.send(PING)
+        tick = setInterval(() => {
+          if (Date.now() - lastPong > PONG_TIMEOUT_MS) return drop(sock)
+          sock.send(PING)
+        }, PING_MS)
+      }
+      sock.onmessage = () => {
+        lastPong = Date.now() // any frame proves the server is answering
+        setStatus('online')
+      }
+      sock.onclose = () => drop(sock)
+    }
+
+    // The browser flags only say a network exists; they trigger a retry and never set "online" themselves.
+    const onOnline = () => {
+      if (!ws) {
+        clearTimeout(retry)
+        connect()
+      }
+    }
+    const onOffline = () => setStatus('offline')
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    connect()
+
+    return () => {
+      stopped = true
+      clearInterval(tick)
+      clearTimeout(retry)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      if (ws) {
+        detach(ws)
+        ws.close()
+      }
+    }
+  }, [url])
+
+  return status
+}
+
+export function StatusBadge() {
+  const status = useLiveStatus('wss://live.example.com/feed')
+  return <span className={'badge badge-' + status} role="status" aria-live="polite">{status}</span>
+}
+--- short
+import { useEffect, useState } from 'react'
+
+type Status = 'online' | 'offline'
+
+export function useLiveStatus(url: string) {
+  const [status, setStatus] = useState<Status>('offline')
+
+  useEffect(() => {
+    let ws: WebSocket | null = null, tick: any, retry: any, last = 0, n = 0, stopped = false
+    const off = (s: WebSocket) => { s.onopen = s.onmessage = s.onclose = null }
+    function drop(s: WebSocket) {
+      if (ws !== s) return
+      off(s); s.close(); ws = null; clearInterval(tick); setStatus('offline')
+      if (!stopped) retry = setTimeout(connect, Math.min(30000, 1000 * 2 ** n++) * (0.5 + Math.random() / 2))
+    }
+    function connect() {
+      if (stopped || ws) return
+      clearTimeout(retry)
+      const s = (ws = new WebSocket(url))
+      const ping = () => s.send('{"type":"ping"}')
+      s.onopen = () => {
+        n = 0; last = Date.now(); ping()
+        tick = setInterval(() => Date.now() - last > 10000 ? drop(s) : ping(), 2000)
+      }
+      s.onmessage = () => { last = Date.now(); setStatus('online') }
+      s.onclose = () => drop(s)
+    }
+    const on = () => { if (!ws) connect() }
+    const down = () => setStatus('offline')
+    window.addEventListener('online', on)
+    window.addEventListener('offline', down)
+    connect()
+    return () => {
+      stopped = true; clearInterval(tick); clearTimeout(retry)
+      window.removeEventListener('online', on)
+      window.removeEventListener('offline', down)
+      if (ws) { off(ws); ws.close() }
+    }
+  }, [url])
+
+  return status
+}
+
+export function StatusBadge() {
+  const status = useLiveStatus('wss://live.example.com/feed')
+  return <span className={'badge badge-' + status} role="status" aria-live="polite">{status}</span>
+}
+--- notes
+- [High] Pongs are never checked — the ping interval only sends, so a half-open connection (Wi-Fi switch, NAT timeout, crashed server) stays `OPEN` · the badge shows online while nothing works · record `lastPong` in `onmessage`, ping every few seconds, and after 10s without an answer mark offline, close and reconnect with backoff.
+- [High] Timers and listeners leak — `setInterval` and the `window` online/offline listeners are never removed · every mount, `url` change or StrictMode double-run adds more, so pages pile up pings and handlers · keep references and clear/remove them in the effect cleanup.
+- [High] `navigator.onLine` and the `online` event are trusted — they only say a network interface exists · the badge says online while the feed is unreachable · let the socket decide; use `online` only to trigger a reconnect and `offline` to force offline.
+- [Medium] `navigator` read in the `useState` initializer — it throws during SSR and mismatches on hydration · render crashes on the server · start with a neutral value such as `offline` and update after mount.
+- [Low] The badge is silent for assistive tech and pings continue in hidden tabs — add `role="status"`/`aria-live`, and consider pausing when `document.hidden`.
+- Tests: with fake timers stop answering pings and assert offline after about 10s although `navigator.onLine` is true; mount/unmount repeatedly and assert zero pending timers and listeners; render with `renderToString` to confirm no crash; fire `online` and assert a reconnect, not an immediate online.
+
+@@@ Notification Bell Event Stream
+--- code
+import { useEffect, useState } from 'react'
+
+type Notice = { id: string; text: string }
+
+export function NotificationBell({ userId }: { userId: string }) {
+  const [notices, setNotices] = useState<Notice[]>([])
+  const [disconnected, setDisconnected] = useState(false)
+
+  useEffect(() => {
+    // The server derives the user from the session cookie; no user id in the URL.
+    // `userId` stays a dependency so an account switch tears down the old stream.
+    setNotices([])
+    setDisconnected(false)
+    const source = new EventSource('https://events.example.com/notifications', { withCredentials: true })
+
+    source.onopen = () => setDisconnected(false)
+
+    source.onmessage = (e) => {
+      let notice: Notice
+      try {
+        notice = JSON.parse(e.data)
+      } catch {
+        return // ignore malformed frames
+      }
+      // Functional update (no stale closure) and dedupe by id, since replay after a reconnect may overlap.
+      setNotices((prev) => (prev.some((n) => n.id === notice.id) ? prev : [notice, ...prev]))
+    }
+
+    // EventSource reconnects by itself and sends Last-Event-ID (the server must emit `id:` and `retry:`).
+    // Only a CLOSED stream is fatal (for example 401), so only then do we surface an error.
+    source.onerror = () => setDisconnected(source.readyState === EventSource.CLOSED)
+
+    return () => source.close()
+  }, [userId])
+
+  return (
+    <div>
+      <span aria-live="polite">{notices.length}</span>
+      {disconnected && <p role="alert">Notifications are unavailable.</p>}
+      <ul>{notices.map((n) => <li key={n.id}>{n.text}</li>)}</ul>
+    </div>
+  )
+}
+--- short
+import { useEffect, useState } from 'react'
+
+type Notice = { id: string; text: string }
+
+export function NotificationBell({ userId }: { userId: string }) {
+  const [notices, setNotices] = useState<Notice[]>([])
+
+  useEffect(() => {
+    setNotices([])
+    const source = new EventSource('https://events.example.com/notifications', { withCredentials: true })
+    source.onmessage = (e) => {
+      try {
+        const n: Notice = JSON.parse(e.data)
+        setNotices((p) => (p.some((x) => x.id === n.id) ? p : [n, ...p]))
+      } catch {}
+    }
+    return () => source.close()
+  }, [userId])
+
+  return (
+    <div>
+      <span aria-live="polite">{notices.length}</span>
+      <ul>{notices.map((n) => <li key={n.id}>{n.text}</li>)}</ul>
+    </div>
+  )
+}
+--- notes
+- [Critical] Stream is unauthenticated and trusts `?user=` — a cross-origin `EventSource` without `withCredentials: true` does not send the session cookie, and the client picks whose notifications to read · auth fails, or anyone can read another user's notifications · pass `{ withCredentials: true }` (with CORS credentials on the server) and have the server derive the user from the session, ignoring any query parameter.
+- [High] Stale closure caps the list at one item — `setNotices([notice, ...notices])` uses the `notices` from the first render · the count never grows past 1 · use `setNotices(prev => [notice, ...prev])` and dedupe by `id`.
+- [High] Manual reconnect loses state — closing on error and building a bare `new EventSource` drops the handlers and `Last-Event-ID`, so notifications sent during the gap are lost · missed alerts · keep the original source (it auto-reconnects) and have the server emit `id:`/`retry:` and replay from `Last-Event-ID`; handle only `CLOSED` as fatal.
+- [High] No cleanup — there is no `return () => source.close()`, so streams and the retry timer outlive unmount and an account switch keeps the previous user's stream · data of the wrong user and leaked connections · close in cleanup and reset `notices` when `userId` changes.
+- [Low] `JSON.parse` is unguarded and the count is not announced — wrap in `try/catch`, add `aria-live`.
+- Tests: mock `EventSource` and assert the `withCredentials` option and a URL without `user`; emit three events and assert three items in newest-first order and no duplicate ids; change `userId` and assert the old source closed and the list reset; unmount and assert `close` was called.
+
+@@@ Login Token Storage
+--- code
+import type * as React from 'react'
+
+// lib/auth.ts
+// Server contract: POST /api/login and POST /api/refresh answer with { accessToken } (about 5 min) and set
+//   Set-Cookie: refresh=<opaque, rotated>; HttpOnly; Secure; SameSite=Strict; Path=/api/refresh; Max-Age=2592000
+// The access token lives only in memory, so it dies with the tab and is never readable from storage.
+let accessToken: string | null = null
+
+export async function login(email: string, password: string) {
+  const res = await fetch('/api/login', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  })
+  if (!res.ok) {
+    throw new Error(res.status === 401 ? 'Invalid email or password' : 'Login failed, please try again')
+  }
+  accessToken = (await res.json()).accessToken
+}
+
+let refreshing: Promise<string | null> | null = null
+
+// Silent refresh with the httpOnly cookie; single-flight so rotation is not raced.
+export function refreshAccessToken() {
+  refreshing ??= fetch('/api/refresh', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'X-Requested-With': 'fetch' }, // custom header + SameSite as CSRF defence; server rejects requests without it
+  })
+    .then(async (res) => {
+      accessToken = res.ok ? (await res.json()).accessToken : null
+      return accessToken
+    })
+    .finally(() => {
+      refreshing = null
+    })
+  return refreshing
+}
+
+// Now async: refreshes on first use (page load) and never sends "Bearer null".
+export async function authHeaders(): Promise<Record<string, string>> {
+  const token = accessToken ?? (await refreshAccessToken())
+  return token ? { Authorization: 'Bearer ' + token } : {}
+}
+
+export async function logout() {
+  accessToken = null
+  await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }) // server revokes the refresh token
+}
+
+// app/layout.tsx
+import Script from 'next/script'
+
+// Also send a strict Content-Security-Policy (script-src allowlist + nonce) from middleware or next.config.
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        {children}
+        <Script
+          src="https://cdn.chat-widget.io/v1.4.2/loader.js" // pinned version, not "latest"
+          integrity="sha384-REPLACE_WITH_PINNED_HASH"
+          crossOrigin="anonymous"
+          strategy="afterInteractive"
+        />
+      </body>
+    </html>
+  )
+}
+--- short
+import type * as React from 'react'
+
+// lib/auth.ts
+let accessToken: string | null = null
+
+export async function login(email: string, password: string) {
+  const res = await fetch('/api/login', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  })
+  if (!res.ok) throw new Error(res.status === 401 ? 'Invalid email or password' : 'Login failed')
+  accessToken = (await res.json()).accessToken
+}
+
+let refreshing: Promise<string | null> | null = null
+
+export const refreshAccessToken = () =>
+  (refreshing ??= fetch('/api/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+    .then(async (r) => (accessToken = r.ok ? (await r.json()).accessToken : null))
+    .finally(() => { refreshing = null }))
+
+export async function authHeaders(): Promise<Record<string, string>> {
+  const t = accessToken ?? (await refreshAccessToken())
+  return t ? { Authorization: 'Bearer ' + t } : {}
+}
+
+export async function logout() {
+  accessToken = null
+  await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' })
+}
+
+// app/layout.tsx
+import Script from 'next/script'
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        {children}
+        <Script src="https://cdn.chat-widget.io/v1.4.2/loader.js" integrity="sha384-REPLACE_WITH_PINNED_HASH" crossOrigin="anonymous" strategy="afterInteractive" />
+      </body>
+    </html>
+  )
+}
+--- notes
+- [Critical] Both tokens, including the 30-day refresh token, are in `localStorage` — any script on the page (the third-party chat widget, an XSS bug, a compromised CDN) can read and exfiltrate them · a stolen refresh token means a month-long account takeover · have the server set the refresh token as an `HttpOnly; Secure; SameSite=Strict` cookie scoped to the refresh path, keep a roughly 5-minute access token only in memory, and refresh silently on load; rotate refresh tokens and revoke on logout.
+- [High] Cookie trade-off not addressed — cookies bring CSRF back and `HttpOnly` stops theft but not an XSS acting inside the page · residual risk remains · protect the refresh endpoint with `SameSite` plus a custom header/CSRF token, and keep a strict CSP and fewer third-party scripts.
+- [High] `res.ok` is never checked — a failed login stores the string `undefined` and `authHeaders` sends `Bearer undefined`/`Bearer null` · user is half-signed-in with no error · throw on a non-OK response, show the message, and add the header only when a token exists.
+- [Medium] Third-party script is loaded unpinned and unrestricted — a compromised vendor script runs with full page access · supply-chain exposure · pin the version, add SRI (`integrity`), allowlist the origin in CSP, or isolate it in a sandboxed iframe.
+- Tests: failed login (401) rejects with a message and sets no token; after login `localStorage` and `document.cookie` contain no credentials; concurrent `authHeaders` calls trigger one refresh; header is absent when refresh fails; the layout renders the script with `integrity`.
+
+@@@ Shared Live Socket Client
+--- code
+// lib/liveSocket.ts
+type Handler = (data: unknown) => void
+
+const BASE_DELAY_MS = 1000
+const MAX_DELAY_MS = 30000
+const STABLE_AFTER_MS = 10000
+
+export class LiveSocket {
+  private ws!: WebSocket
+  // Several widgets may listen to the same channel.
+  private handlers = new Map<string, Set<Handler>>()
+  private lastSeq = 0
+  private attempts = 0
+  private closedByUser = false
+  private retryTimer?: ReturnType<typeof setTimeout>
+  private stableTimer?: ReturnType<typeof setTimeout>
+
+  constructor(private url: string) {
+    this.connect()
+  }
+
+  private connect() {
+    const ws = (this.ws = new WebSocket(this.url))
+
+    ws.addEventListener('open', () => {
+      // Reset backoff only once the connection proved stable.
+      this.stableTimer = setTimeout(() => (this.attempts = 0), STABLE_AFTER_MS)
+      // Resubscribe everything (also covers subscribe() calls made while CONNECTING) and ask for a replay.
+      for (const channel of this.handlers.keys()) {
+        this.send({ type: 'subscribe', channel, since: this.lastSeq || undefined })
+      }
+    })
+
+    ws.addEventListener('message', (e) => {
+      let msg: { seq?: number; channel?: string; data?: unknown }
+      try {
+        msg = JSON.parse(e.data)
+      } catch {
+        return // ignore malformed frames
+      }
+      if (typeof msg.seq === 'number') this.lastSeq = Math.max(this.lastSeq, msg.seq)
+      for (const handler of this.handlers.get(msg.channel ?? '') ?? []) {
+        try {
+          handler(msg.data)
+        } catch (err) {
+          console.error('LiveSocket handler failed', err)
+        }
+      }
+    })
+
+    ws.addEventListener('close', () => {
+      clearTimeout(this.stableTimer)
+      if (this.closedByUser) return
+      // Exponential backoff with full jitter so 50,000 clients do not reconnect in lockstep.
+      const cap = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** this.attempts++)
+      this.retryTimer = setTimeout(() => this.connect(), Math.random() * cap)
+    })
+  }
+
+  // Messages sent while not OPEN are dropped on purpose: the open handler resubscribes from `handlers`.
+  private send(msg: object) {
+    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg))
+  }
+
+  subscribe(channel: string, handler: Handler) {
+    let set = this.handlers.get(channel)
+    if (!set) {
+      set = new Set()
+      this.handlers.set(channel, set)
+      this.send({ type: 'subscribe', channel })
+    }
+    set.add(handler)
+
+    return () => {
+      const current = this.handlers.get(channel)
+      if (!current?.delete(handler)) return
+      if (current.size === 0) {
+        this.handlers.delete(channel)
+        this.send({ type: 'unsubscribe', channel })
+      }
+    }
+  }
+
+  close() {
+    this.closedByUser = true
+    clearTimeout(this.retryTimer)
+    clearTimeout(this.stableTimer)
+    this.ws.close()
+  }
+}
+--- short
+// lib/liveSocket.ts
+type Handler = (data: unknown) => void
+
+export class LiveSocket {
+  private ws!: WebSocket
+  private handlers = new Map<string, Set<Handler>>()
+  private lastSeq = 0
+  private attempts = 0
+  private closed = false
+  private retry?: ReturnType<typeof setTimeout>
+  private stable?: ReturnType<typeof setTimeout>
+
+  constructor(private url: string) {
+    this.connect()
+  }
+
+  private connect() {
+    const ws = (this.ws = new WebSocket(this.url))
+    ws.addEventListener('open', () => {
+      this.stable = setTimeout(() => (this.attempts = 0), 10000)
+      for (const channel of this.handlers.keys()) this.send({ type: 'subscribe', channel, since: this.lastSeq || undefined })
+    })
+    ws.addEventListener('message', (e) => {
+      let m
+      try { m = JSON.parse(e.data) } catch { return }
+      if (typeof m.seq === 'number') this.lastSeq = Math.max(this.lastSeq, m.seq)
+      for (const h of this.handlers.get(m.channel) ?? []) try { h(m.data) } catch {}
+    })
+    ws.addEventListener('close', () => {
+      clearTimeout(this.stable)
+      if (!this.closed) this.retry = setTimeout(() => this.connect(), Math.random() * Math.min(30000, 1000 * 2 ** this.attempts++))
+    })
+  }
+
+  private send(m: object) {
+    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m))
+  }
+
+  subscribe(channel: string, handler: Handler) {
+    let set = this.handlers.get(channel)
+    if (!set) this.handlers.set(channel, (set = new Set())), this.send({ type: 'subscribe', channel })
+    set.add(handler)
+    return () => {
+      if (!set.delete(handler) || set.size) return
+      this.handlers.delete(channel)
+      this.send({ type: 'unsubscribe', channel })
+    }
+  }
+
+  close() {
+    this.closed = true
+    clearTimeout(this.retry)
+    clearTimeout(this.stable)
+    this.ws.close()
+  }
+}
+--- notes
+- [Critical] Fixed 1s reconnect causes a thundering herd — after a deploy restart all 50,000 clients retry in lockstep every second · the server is overloaded again and cannot recover · use exponential backoff with full jitter and a cap (`random() * min(30s, base * 2^n)`), reset attempts only after the connection stays up, and optionally honor a server retry hint.
+- [High] `close()` does not stop the socket — the `close` listener always schedules a reconnect · signed-out users keep a live connection · add a `closedByUser` flag and clear the pending timer.
+- [High] Subscriptions are lost after reconnect — handlers stay in the map but no `subscribe` is resent · widgets silently go stale · keep the channel set and resubscribe in the `open` handler.
+- [High] Missed messages are never replayed — `lastSeq` is stored but not sent · data from the outage is lost · send `since: lastSeq` on resubscribe (or refetch a snapshot if the gap is too old) and detect seq gaps; track seq per channel if the server numbers that way.
+- [Medium] `subscribe()` right after construction calls `send` while CONNECTING — it throws `InvalidStateError` · widget mount crashes · send only when OPEN and let the open handler flush subscriptions.
+- [Medium] `Map<string, Handler>` allows one handler per channel — the second widget overwrites the first and either unsubscribe removes both · broken dashboards · use `Set<Handler>` with ref counting before unsubscribing server-side.
+- [Low] Unguarded `JSON.parse` and handler exceptions can kill the message loop.
+- Tests: with fake timers assert reconnect delays are random within the growing cap; `close()` then a socket close creates no new socket; reconnect resends subscriptions with `since`; subscribe before open does not throw; two handlers on one channel both receive data and the first unsubscribe keeps the second.
+
+@@@ Support Chat Socket Authentication
+--- code
+// client/supportSocket.ts
+// Auth model: an authenticated POST returns a short-lived single-use ticket; the socket sends it as its first
+// message, so no credential ever appears in the URL (and therefore in 90-day proxy logs).
+export function openSupportSocket(conversationId: string) {
+  const box = document.getElementById('chat')!
+  let ws: WebSocket | undefined
+  let attempts = 0
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const retry = () => {
+    if (stopped) return
+    timer = setTimeout(connect, Math.random() * Math.min(30000, 1000 * 2 ** attempts++))
+  }
+
+  async function connect() {
+    try {
+      // Same-origin POST uses the session cookie and refreshes the session if the access token expired.
+      const res = await fetch('/api/ws-ticket', { method: 'POST', credentials: 'same-origin' })
+      if (res.status === 401) {
+        stopped = true
+        location.assign('/login') // do not loop on an expired login
+        return
+      }
+      if (!res.ok) return retry()
+      const { ticket } = await res.json()
+      if (stopped) return
+
+      const sock = (ws = new WebSocket('wss://support.example.com/ws'))
+      sock.onopen = () => sock.send(JSON.stringify({ type: 'auth', ticket, conversationId }))
+      sock.onmessage = (e) => {
+        let msg: { from?: unknown; text?: unknown }
+        try {
+          msg = JSON.parse(e.data)
+        } catch {
+          return
+        }
+        // Plain text only: textContent semantics, never innerHTML.
+        const line = document.createElement('p')
+        const name = document.createElement('b')
+        name.textContent = String(msg.from ?? '')
+        line.append(name, ': ', String(msg.text ?? ''))
+        box.append(line)
+        attempts = 0
+      }
+      sock.onclose = (e) => {
+        if (e.code === 4403) stopped = true // forbidden: not a member, do not retry
+        else retry() // 4401 (expired) and network drops fetch a fresh ticket
+      }
+    } catch {
+      retry()
+    }
+  }
+
+  void connect()
+  return {
+    close() {
+      stopped = true
+      clearTimeout(timer)
+      ws?.close()
+    },
+  }
+}
+
+// server/ws.ts
+import { WebSocketServer, WebSocket } from 'ws'
+import { consumeTicket, canAccessConversation } from './auth'
+
+const ALLOWED_ORIGINS = new Set(['https://support.example.com'])
+const rooms = new Map<string, Set<WebSocket>>()
+
+const wss = new WebSocketServer({
+  port: 8080,
+  maxPayload: 16 * 1024,
+  // Browsers send cookies and set Origin on cross-site handshakes, so reject foreign origins (CSWSH).
+  verifyClient: ({ origin }) => ALLOWED_ORIGINS.has(origin),
+})
+
+wss.on('connection', (socket) => {
+  let user: { id: string; name: string; exp: number } | null = null
+  let room: Set<WebSocket> | undefined
+  let authenticating = false
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined
+  let windowStart = Date.now()
+  let count = 0
+
+  const authTimer = setTimeout(() => socket.close(4401, 'unauthorized'), 5000)
+
+  socket.on('message', async (raw) => {
+    let msg: any
+    try {
+      msg = JSON.parse(raw.toString())
+    } catch {
+      return socket.close(1003, 'bad frame')
+    }
+
+    if (!user) {
+      if (authenticating || msg.type !== 'auth' || typeof msg.ticket !== 'string' || typeof msg.conversationId !== 'string') {
+        return socket.close(4401, 'unauthorized')
+      }
+      authenticating = true
+      const u = await consumeTicket(msg.ticket) // single use, short TTL, throws/returns null if invalid
+      if (!u) return socket.close(4401, 'unauthorized')
+      // Authorize membership: only the customer and assigned agents may join this conversation.
+      if (!(await canAccessConversation(u, msg.conversationId))) return socket.close(4403, 'forbidden')
+      clearTimeout(authTimer)
+      user = u
+      room = rooms.get(msg.conversationId) ?? new Set()
+      rooms.set(msg.conversationId, room)
+      room.add(socket)
+      // Chats outlive the 15 minute token: close at expiry so the client re-authenticates with a new ticket.
+      expiryTimer = setTimeout(() => socket.close(4401, 'token expired'), Math.max(0, u.exp * 1000 - Date.now()))
+      return
+    }
+
+    // Basic rate limit: 20 messages per 10 seconds.
+    if (Date.now() - windowStart > 10000) {
+      windowStart = Date.now()
+      count = 0
+    }
+    if (++count > 20) return socket.close(4429, 'rate limited')
+    if (msg.type !== 'message' || typeof msg.text !== 'string' || msg.text.length === 0 || msg.text.length > 2000) return
+
+    // Structured data, no HTML; only members of this room receive it.
+    const payload = JSON.stringify({ from: user.name, text: msg.text })
+    for (const client of room!) {
+      if (client.readyState === WebSocket.OPEN) client.send(payload)
+    }
+  })
+
+  socket.on('close', () => {
+    clearTimeout(authTimer)
+    clearTimeout(expiryTimer)
+    room?.delete(socket)
+  })
+})
+--- short
+// client/supportSocket.ts
+export function openSupportSocket(conversationId: string) {
+  const box = document.getElementById('chat')!
+  let ws: WebSocket | undefined, n = 0, stopped = false, timer: any
+  const retry = () => { if (!stopped) timer = setTimeout(connect, Math.random() * Math.min(30000, 1000 * 2 ** n++)) }
+  async function connect() {
+    try {
+      const res = await fetch('/api/ws-ticket', { method: 'POST', credentials: 'same-origin' })
+      if (res.status === 401) { stopped = true; return location.assign('/login') }
+      if (!res.ok) return retry()
+      const { ticket } = await res.json()
+      if (stopped) return
+      const s = (ws = new WebSocket('wss://support.example.com/ws'))
+      s.onopen = () => s.send(JSON.stringify({ type: 'auth', ticket, conversationId }))
+      s.onmessage = (e) => {
+        try {
+          const m = JSON.parse(e.data), p = document.createElement('p'), b = document.createElement('b')
+          b.textContent = String(m.from)
+          p.append(b, ': ', String(m.text))
+          box.append(p)
+          n = 0
+        } catch {}
+      }
+      s.onclose = (e) => (e.code === 4403 ? (stopped = true) : retry())
+    } catch { retry() }
+  }
+  connect()
+  return { close() { stopped = true; clearTimeout(timer); ws?.close() } }
+}
+
+// server/ws.ts
+import { WebSocketServer, WebSocket } from 'ws'
+import { consumeTicket, canAccessConversation } from './auth'
+
+const rooms = new Map<string, Set<WebSocket>>()
+const wss = new WebSocketServer({ port: 8080, maxPayload: 16384, verifyClient: ({ origin }) => origin === 'https://support.example.com' })
+
+wss.on('connection', (socket) => {
+  let user: { name: string; exp: number } | null = null, room: Set<WebSocket> | undefined, busy = false, exp: any, t0 = Date.now(), n = 0
+  const authTimer = setTimeout(() => socket.close(4401), 5000)
+  socket.on('message', async (raw) => {
+    let msg: any
+    try { msg = JSON.parse(raw.toString()) } catch { return socket.close(1003) }
+    if (!user) {
+      if (busy || msg.type !== 'auth' || typeof msg.ticket !== 'string' || typeof msg.conversationId !== 'string') return socket.close(4401)
+      busy = true
+      const u = await consumeTicket(msg.ticket)
+      if (!u) return socket.close(4401)
+      if (!(await canAccessConversation(u, msg.conversationId))) return socket.close(4403)
+      clearTimeout(authTimer)
+      user = u
+      room = rooms.get(msg.conversationId) ?? new Set()
+      rooms.set(msg.conversationId, room.add(socket))
+      exp = setTimeout(() => socket.close(4401), Math.max(0, u.exp * 1000 - Date.now()))
+      return
+    }
+    if (Date.now() - t0 > 10000) { t0 = Date.now(); n = 0 }
+    if (++n > 20) return socket.close(4429)
+    if (msg.type !== 'message' || typeof msg.text !== 'string' || !msg.text || msg.text.length > 2000) return
+    const out = JSON.stringify({ from: user.name, text: msg.text })
+    for (const c of room!) if (c.readyState === WebSocket.OPEN) c.send(out)
+  })
+  socket.on('close', () => { clearTimeout(authTimer); clearTimeout(exp); room?.delete(socket) })
+})
+--- notes
+- [Critical] Every message is broadcast to all clients — the server loops over `wss.clients` with no conversation concept · any customer reads every other customer's chat · track a `conversationId` per socket, authorize membership on join, and send only to that room.
+- [Critical] Stored XSS — the server concatenates `user.name` and `msg.text` into HTML and the client appends it via `innerHTML` · a customer's script runs in the agent's privileged session · send structured `{ from, text }` and render with `textContent`/text nodes; escape on output.
+- [High] Cross-site WebSocket hijacking — the cookie fallback has no `Origin` check, and browsers attach cookies to cross-site handshakes (CORS does not apply) · another site can act as a logged-in user · validate `req.headers.origin` against an allowlist (`verifyClient`) or drop cookie auth.
+- [High] JWT in the query string — it lands in load balancer and proxy logs kept 90 days and readable by ops · long-lived credential exposure · exchange it for a short-lived single-use ticket from an authenticated POST, or send it in the first message.
+- [High] Expiry is checked only at handshake — a 15-minute token authorizes an open socket for hours, and the client reconnects forever with the same dead token every 2s · revoked users keep access · close with 4401 at `exp`, let the client fetch a new ticket, add backoff and stop on auth failure.
+- [Medium] `JSON.parse` can throw and crash the handler; no size/schema/rate limits — wrap in `try/catch`, set `maxPayload`, validate fields, throttle.
+- Tests: two customers in different conversations and assert no cross-delivery; a `<img onerror>` message renders as text; handshake with `Origin: https://evil.example` is rejected; a reused ticket fails; the socket closes with 4401 at expiry; a malformed frame does not throw.
+
+@@@ Chat Thread Optimistic Messages
+--- code
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { socket } from './socket'
+import { Composer } from './Composer'
+
+type Msg = {
+  id: string
+  clientId?: string
+  roomId: string
+  seq?: number
+  text: string
+  status?: 'pending' | 'failed'
+}
+
+const MAX_MESSAGES = 1000 // keep memory bounded; older history is paginated from the server
+const MAX_ATTEMPTS = 5
+
+// Confirmed messages sort by server seq; unconfirmed ones stay at the end in send order.
+const bySeq = (a: Msg, b: Msg) => {
+  const x = a.seq ?? Infinity
+  const y = b.seq ?? Infinity
+  return x < y ? -1 : x > y ? 1 : 0
+}
+
+// Insert or replace by id / clientId, so echoes, acks and retries never create duplicates.
+function upsert(prev: Msg[], m: Msg): Msg[] {
+  const i = prev.findIndex((p) => p.id === m.id || (m.clientId !== undefined && p.clientId === m.clientId))
+  const next = i >= 0 ? prev.map((p, j) => (j === i ? m : p)) : [...prev, m]
+  return next.sort(bySeq).slice(-MAX_MESSAGES)
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+export function ChatThread({ roomId }: { roomId: string }) {
+  const [messages, setMessages] = useState<Msg[]>([])
+  const [hasNew, setHasNew] = useState(false)
+  const roomRef = useRef(roomId)
+  const threadRef = useRef<HTMLDivElement>(null)
+  const stick = useRef(true) // true while the user is near the bottom
+
+  useEffect(() => {
+    roomRef.current = roomId
+    stick.current = true
+    setMessages([])
+    setHasNew(false)
+    return socket.on('message', (m: Msg) => {
+      if (m.roomId === roomId) setMessages((prev) => upsert(prev, m))
+    })
+  }, [roomId])
+
+  const lastId = messages.at(-1)?.id
+  useLayoutEffect(() => {
+    const el = threadRef.current
+    if (!el) return
+    if (stick.current) el.scrollTop = el.scrollHeight
+    else setHasNew(true)
+  }, [lastId])
+
+  function onScroll() {
+    const el = threadRef.current!
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    if (stick.current) setHasNew(false)
+  }
+
+  const apply = useCallback((m: Msg) => {
+    if (m.roomId === roomRef.current) setMessages((prev) => upsert(prev, m))
+  }, [])
+
+  // The same clientId is reused on every retry, so the server can dedupe a message whose ack was lost.
+  const deliver = useCallback(
+    async (m: Msg) => {
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        try {
+          // The ack resolves with the stored message (id + seq); the timeout rejects if no ack arrives.
+          const stored: Msg = await socket.timeout(5000).emitWithAck('send', { roomId: m.roomId, text: m.text, clientId: m.clientId })
+          apply({ ...stored, clientId: m.clientId })
+          return
+        } catch {
+          await sleep(Math.min(10000, 1000 * 2 ** attempt))
+        }
+      }
+      apply({ ...m, status: 'failed' })
+    },
+    [apply],
+  )
+
+  function send(text: string) {
+    const clientId = crypto.randomUUID()
+    const temp: Msg = { id: clientId, clientId, roomId, text, status: 'pending' }
+    apply(temp)
+    void deliver(temp)
+  }
+
+  function retry(m: Msg) {
+    const again = { ...m, status: 'pending' as const }
+    apply(again)
+    void deliver(again)
+  }
+
+  return (
+    <div className="chat">
+      <div className="thread" ref={threadRef} onScroll={onScroll} role="log" aria-live="polite">
+        {messages.map((m) => (
+          <p key={m.id} className={m.status ?? ''}>
+            {m.text}
+            {m.status === 'pending' && <small> (sending)</small>}
+            {m.status === 'failed' && (
+              <>
+                {' '}
+                <small>(failed to send)</small> <button onClick={() => retry(m)}>Retry</button>
+              </>
+            )}
+          </p>
+        ))}
+      </div>
+      {hasNew && (
+        <button
+          onClick={() => {
+            const el = threadRef.current!
+            el.scrollTop = el.scrollHeight
+          }}
+        >
+          New messages
+        </button>
+      )}
+      <Composer onSend={send} />
+    </div>
+  )
+}
+--- short
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { socket } from './socket'
+import { Composer } from './Composer'
+
+type Msg = { id: string; clientId?: string; roomId: string; seq?: number; text: string; status?: 'pending' | 'failed' }
+
+const upsert = (prev: Msg[], m: Msg) => {
+  const i = prev.findIndex((p) => p.id === m.id || (m.clientId !== undefined && p.clientId === m.clientId))
+  const next = i >= 0 ? prev.map((p, j) => (j === i ? m : p)) : [...prev, m]
+  return next.sort((a, b) => (a.seq ?? Infinity) - (b.seq ?? Infinity) || 0).slice(-1000)
+}
+
+export function ChatThread({ roomId }: { roomId: string }) {
+  const [messages, setMessages] = useState<Msg[]>([])
+  const [hasNew, setHasNew] = useState(false)
+  const room = useRef(roomId)
+  const el = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+  const apply = (m: Msg) => m.roomId === room.current && setMessages((p) => upsert(p, m))
+
+  useEffect(() => {
+    room.current = roomId
+    stick.current = true
+    setMessages([])
+    setHasNew(false)
+    return socket.on('message', apply)
+  }, [roomId])
+
+  const last = messages.at(-1)?.id
+  useLayoutEffect(() => {
+    if (stick.current) el.current!.scrollTop = el.current!.scrollHeight
+    else setHasNew(true)
+  }, [last])
+
+  async function deliver(m: Msg) {
+    for (let i = 0; i < 5; i++) {
+      try {
+        const s: Msg = await socket.timeout(5000).emitWithAck('send', { roomId: m.roomId, text: m.text, clientId: m.clientId })
+        return apply({ ...s, clientId: m.clientId })
+      } catch {
+        await new Promise((r) => setTimeout(r, Math.min(10000, 1000 * 2 ** i)))
+      }
+    }
+    apply({ ...m, status: 'failed' })
+  }
+  const start = (m: Msg) => (apply(m), deliver(m))
+
+  return (
+    <div className="chat">
+      <div className="thread" ref={el} role="log" aria-live="polite" onScroll={() => {
+        const t = el.current!
+        stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80
+        if (stick.current) setHasNew(false)
+      }}>
+        {messages.map((m) => (
+          <p key={m.id} className={m.status ?? ''}>
+            {m.text}
+            {m.status === 'pending' && <small> (sending)</small>}
+            {m.status === 'failed' && <> <small>(failed to send)</small> <button onClick={() => start({ ...m, status: 'pending' })}>Retry</button></>}
+          </p>
+        ))}
+      </div>
+      {hasNew && <button onClick={() => (el.current!.scrollTop = el.current!.scrollHeight)}>New messages</button>}
+      <Composer onSend={(text) => { const id = crypto.randomUUID(); start({ id, clientId: id, roomId, text, status: 'pending' }) }} />
+    </div>
+  )
+}
+--- notes
+- [High] Messages are duplicated and stay pending — the optimistic entry is never reconciled with the server echo, and `Date.now()` ids can collide · each sent message shows twice, one forever pending · create a `crypto.randomUUID()` client id, send it, and replace the pending entry when the ack/echo carries it.
+- [High] Retries are not idempotent — resending without a stable key stores a message twice when only the ack was lost, and there is no ack timeout · duplicate messages in the room · reuse the same `clientId` for every attempt (server dedupes), use `socket.timeout(ms).emitWithAck`, cap retries with backoff and show a failed state with manual retry.
+- [High] Order is arrival order — messages are appended as received · wrong order after reconnects or races · sort/insert by server `seq`, dedupe by id, and backfill on seq gaps.
+- [High] Room switching leaks messages — the listener ignores `m.roomId` and state is never reset · other rooms' messages appear and old history persists · filter by `roomId` and reset state (or `key` the component by room).
+- [Medium] `scrollIntoView` runs on every change — readers of history are yanked down · scroll only when already near the bottom, otherwise show a "New messages" button.
+- [Medium] Unbounded array and a11y gaps — tens of thousands of items in state and DOM, and no live region · slow page, silent screen readers · cap/window or virtualize and paginate history; use `role="log"` with `aria-live="polite"` and textual pending/failed labels.
+- Tests: send then deliver echo and assert one row; fail the ack twice and assert the same `clientId` is sent; deliver seq 3 before 2 and assert order; switch rooms and assert isolation; scroll up and assert no auto-scroll.
+
+@@@ Live Trade Tape
+--- code
+import { useEffect, useRef, useState } from 'react'
+
+type Trade = { id: string; symbol: string; price: number; qty: number }
+
+const MAX_TRADES = 200
+
+export function TradeTape({ symbols }: { symbols: string[] }) {
+  const [trades, setTrades] = useState<Trade[]>([])
+  const [connected, setConnected] = useState(false)
+  const [orderError, setOrderError] = useState<string | null>(null)
+  const wsRef = useRef<WebSocket | null>(null)
+
+  // Callers pass a fresh array literal on every render; depend on its content instead of its identity.
+  const key = symbols.join(',')
+
+  useEffect(() => {
+    const list = key ? key.split(',') : []
+    let buffer: Trade[] = []
+    let raf = 0
+    const ws = new WebSocket('wss://stream.example.com/trades')
+    wsRef.current = ws
+
+    // At most one state update per frame, however many trades arrived.
+    const flush = () => {
+      raf = 0
+      const batch = buffer.reverse() // newest first
+      buffer = []
+      setTrades((prev) => [...batch, ...prev].slice(0, MAX_TRADES))
+    }
+
+    ws.onopen = () => {
+      setConnected(true)
+      list.forEach((s) => ws.send(JSON.stringify({ op: 'sub', symbol: s })))
+    }
+    ws.onclose = () => setConnected(false)
+    ws.onmessage = (e) => {
+      let trade: Trade
+      try {
+        trade = JSON.parse(e.data)
+      } catch {
+        return // heartbeat frames are not JSON
+      }
+      if (typeof trade?.id !== 'string' || typeof trade.price !== 'number') return
+      buffer.push(trade)
+      if (buffer.length > MAX_TRADES) buffer.splice(0, buffer.length - MAX_TRADES) // bounded even if rAF is paused
+      raf ||= requestAnimationFrame(flush)
+    }
+
+    return () => {
+      cancelAnimationFrame(raf)
+      ws.onopen = ws.onclose = ws.onmessage = null
+      ws.close()
+      if (wsRef.current === ws) wsRef.current = null
+      setConnected(false)
+    }
+  }, [key])
+
+  function quickBuy(symbol: string) {
+    const ws = wsRef.current
+    // Never queue an order silently: refuse unless the socket is open and nothing is stuck in its buffer.
+    if (!ws || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 0) {
+      setOrderError('Not connected. Order was not sent.')
+      return
+    }
+    setOrderError(null)
+    ws.send(JSON.stringify({ op: 'order', symbol, side: 'buy', qty: 1, clientOrderId: crypto.randomUUID() }))
+  }
+
+  return (
+    <>
+      {orderError && <p role="alert">{orderError}</p>}
+      <table>
+        <tbody>
+          {trades.map((t) => (
+            <tr key={t.id}>
+              <td>{t.symbol}</td>
+              <td>{t.price.toFixed(2)}</td>
+              <td>{t.qty}</td>
+              <td><button disabled={!connected} onClick={() => quickBuy(t.symbol)}>Buy</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  )
+}
+--- short
+import { useEffect, useRef, useState } from 'react'
+
+type Trade = { id: string; symbol: string; price: number; qty: number }
+
+export function TradeTape({ symbols }: { symbols: string[] }) {
+  const [trades, setTrades] = useState<Trade[]>([])
+  const [connected, setConnected] = useState(false)
+  const [orderError, setOrderError] = useState<string | null>(null)
+  const wsRef = useRef<WebSocket | null>(null)
+  const key = symbols.join(',')
+
+  useEffect(() => {
+    let buf: Trade[] = [], raf = 0
+    const ws = (wsRef.current = new WebSocket('wss://stream.example.com/trades'))
+    ws.onopen = () => {
+      setConnected(true)
+      key && key.split(',').forEach((symbol) => ws.send(JSON.stringify({ op: 'sub', symbol })))
+    }
+    ws.onclose = () => setConnected(false)
+    ws.onmessage = (e) => {
+      try {
+        const t: Trade = JSON.parse(e.data)
+        if (typeof t.id !== 'string' || typeof t.price !== 'number') return
+        buf = [...buf, t].slice(-200)
+        raf ||= requestAnimationFrame(() => {
+          raf = 0
+          const b = buf.reverse()
+          buf = []
+          setTrades((p) => [...b, ...p].slice(0, 200))
+        })
+      } catch {}
+    }
+    return () => {
+      cancelAnimationFrame(raf)
+      ws.onopen = ws.onclose = ws.onmessage = null
+      ws.close()
+      wsRef.current = null
+    }
+  }, [key])
+
+  function quickBuy(symbol: string) {
+    const ws = wsRef.current
+    if (ws?.readyState !== WebSocket.OPEN || ws.bufferedAmount > 0) return setOrderError('Not connected. Order was not sent.')
+    setOrderError(null)
+    ws.send(JSON.stringify({ op: 'order', symbol, side: 'buy', qty: 1, clientOrderId: crypto.randomUUID() }))
+  }
+
+  return (
+    <>
+      {orderError && <p role="alert">{orderError}</p>}
+      <table>
+        <tbody>
+          {trades.map((t) => (
+            <tr key={t.id}>
+              <td>{t.symbol}</td>
+              <td>{t.price.toFixed(2)}</td>
+              <td>{t.qty}</td>
+              <td><button disabled={!connected} onClick={() => quickBuy(t.symbol)}>Buy</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  )
+}
+--- notes
+- [High] Sockets leak and multiply — the effect has no cleanup and depends on `symbols`, a new array every render · each parent render opens another stream that is never closed and trades duplicate · return `() => ws.close()` and depend on a stable key such as `symbols.join(',')` (or diff sub/unsub on the open socket).
+- [High] Render storm at 2,000 msg/s — `setTrades` per message copies an ever-growing array and never trims · frozen UI and unbounded memory · buffer trades in a ref, flush once per `requestAnimationFrame` (or every 100-250ms), and `slice` to 200 (accepting a small latency trade-off).
+- [High] Heartbeat frames crash the handler — `JSON.parse` throws on non-JSON · the stream handler dies · wrap in `try/catch` and validate the trade shape.
+- [High] `quickBuy` can queue orders silently — it ignores `readyState` and `bufferedAmount`, so on a stalled link a buy is sent late at a stale price (or throws while CONNECTING) · wrong-priced orders · send only when OPEN with an empty buffer, otherwise disable the button and show an error; add a `clientOrderId` with server ack, or place orders over REST.
+- [Medium] `key={i}` on a prepended list makes React reuse rows for different trades — use `t.id`.
+- Tests: re-render with a new equal array and assert one socket; push 5,000 messages and assert at most 200 rows and bounded renders; send `"ping"` and assert no crash; quickBuy while CONNECTING and with a nonzero `bufferedAmount` sends nothing; unmount closes the socket.
+
+@@@ HTTP Client Token Refresh
+--- code
+// lib/http.ts
+import { tokenStore } from './tokenStore'
+
+let refreshing: Promise<void> | null = null
+
+// Single-flight: every concurrent 401 awaits the same refresh, so a rotated refresh token is used exactly once.
+function refreshTokens(): Promise<void> {
+  refreshing ??= (async () => {
+    const res = await fetch('/auth/refresh', { method: 'POST', credentials: 'include' }) // raw fetch: never routed through http()
+    if (!res.ok) throw new Error('refresh failed')
+    const { accessToken } = await res.json()
+    if (!accessToken) throw new Error('refresh failed')
+    tokenStore.set(accessToken)
+  })().finally(() => {
+    refreshing = null
+  })
+  return refreshing
+}
+
+// Skip the refresh if another request already replaced the token this request used.
+function ensureFresh(usedToken: string | null) {
+  return tokenStore.get() !== usedToken ? Promise.resolve() : refreshTokens()
+}
+
+function send(req: Request, token: string | null) {
+  const headers = new Headers(req.headers) // works for Headers objects, arrays and plain objects
+  if (token) headers.set('Authorization', 'Bearer ' + token)
+  else headers.delete('Authorization')
+  return fetch(new Request(req, { headers }))
+}
+
+export async function http(url: string, init: RequestInit = {}): Promise<Response> {
+  const req = new Request(url, init)
+  const retryReq = req.clone() // keep a replayable copy, a streamed body can be read only once
+  const used = tokenStore.get()
+
+  const res = await send(req, used)
+  if (res.status !== 401) return res
+
+  try {
+    await ensureFresh(used)
+  } catch {
+    window.location.assign('/login') // refresh failed: stop, do not loop
+    return res
+  }
+  return send(retryReq, tokenStore.get()) // exactly one retry; whatever it returns is final
+}
+
+// app/dashboard/load.ts
+import * as api from '../../lib/http'
+
+export async function loadDashboard() {
+  const responses = await Promise.all([
+    api.http('/api/me'),
+    api.http('/api/orders'),
+    api.http('/api/alerts'),
+  ])
+  for (const r of responses) if (!r.ok) throw new Error('Request failed: ' + r.status)
+  const [me, orders, alerts] = await Promise.all(responses.map((r) => r.json()))
+  return { me, orders, alerts }
+}
+--- short
+// lib/http.ts
+import { tokenStore } from './tokenStore'
+
+let refreshing: Promise<void> | null = null
+
+const refreshTokens = () =>
+  (refreshing ??= (async () => {
+    const res = await fetch('/auth/refresh', { method: 'POST', credentials: 'include' })
+    const { accessToken } = res.ok ? await res.json() : ({} as { accessToken?: string })
+    if (!accessToken) throw new Error('refresh failed')
+    tokenStore.set(accessToken)
+  })().finally(() => { refreshing = null }))
+
+const send = (req: Request, token: string | null) => {
+  const headers = new Headers(req.headers)
+  token ? headers.set('Authorization', 'Bearer ' + token) : headers.delete('Authorization')
+  return fetch(new Request(req, { headers }))
+}
+
+export async function http(url: string, init: RequestInit = {}): Promise<Response> {
+  const req = new Request(url, init), retry = req.clone(), used = tokenStore.get()
+  const res = await send(req, used)
+  if (res.status !== 401) return res
+  try {
+    if (tokenStore.get() === used) await refreshTokens()
+  } catch {
+    window.location.assign('/login')
+    return res
+  }
+  return send(retry, tokenStore.get())
+}
+
+// app/dashboard/load.ts
+import * as api from '../../lib/http'
+
+export async function loadDashboard() {
+  const rs = await Promise.all(['me', 'orders', 'alerts'].map((p) => api.http('/api/' + p)))
+  if (rs.some((r) => !r.ok)) throw new Error('Request failed')
+  const [me, orders, alerts] = await Promise.all(rs.map((r) => r.json()))
+  return { me, orders, alerts }
+}
+--- notes
+- [Critical] Concurrent 401s each refresh — the three parallel dashboard calls all hit `/auth/refresh`; with one-time rotating refresh tokens only the first wins and the rest fail, or reuse detection revokes the session · users get logged out · share one module-level `refreshPromise` that all callers await and clear in `finally`; skip refreshing if the token already changed.
+- [High] Unbounded recursion — `http` retries itself after every 401 · a request that keeps failing (permissions, clock skew) loops forever · retry exactly once with a non-recursive second send.
+- [High] Refresh failure is unhandled — `res.ok` is not checked, so error JSON stores `undefined` as the token and the loop continues · infinite loop instead of sign-out · on refresh failure clear the session and redirect to `/login` once, and keep the refresh call outside the retry logic.
+- [Medium] Spreading `init.headers` drops entries from `Headers` objects and arrays — build `new Headers(init.headers)` and `set` Authorization; omit it when there is no token.
+- [Medium] Replaying `init` fails for consumed streamed bodies — `clone()` the `Request` before sending (or skip retry for non-replayable bodies); retrying non-idempotent POSTs deserves care.
+- [Low] `loadDashboard` does not check `res.ok` and fails as a whole on one error — consider `Promise.allSettled`.
+- Tests: fire three 401s at once and assert one refresh call and three retries; endless 401 yields exactly two attempts; refresh 401 redirects once; a `Headers` instance keeps its custom headers; a stream-body POST retries with its body.
+
+@@@ SPA OpenID Connect Login
+--- code
+// lib/oauth.ts
+const ISSUER = 'https://id.example.com'
+const AUTH_URL = ISSUER + '/authorize'
+const TOKEN_URL = ISSUER + '/token'
+const JWKS_URL = ISSUER + '/.well-known/jwks.json'
+const CLIENT_ID = 'web-app'
+const REDIRECT_URI = window.location.origin + '/callback' // one fixed, registered callback; `next` never goes here
+const CLOCK_SKEW_S = 60
+
+const b64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const fromB64url = (s: string) =>
+  Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), (c) => c.charCodeAt(0))
+const randomString = () => b64url(crypto.getRandomValues(new Uint8Array(32)))
+
+// Only same-origin relative paths: starts with a single "/" (not "//" or "/\").
+const safeNext = (next: string | null) => (next && /^\/(?![/\\])/.test(next) ? next : '/')
+
+export type Session = { accessToken: string; user: Record<string, unknown> }
+let session: Session | null = null // kept in memory, not in storage readable by XSS
+export const getSession = () => session
+
+export async function startLogin() {
+  const next = safeNext(new URLSearchParams(location.search).get('next'))
+  const verifier = randomString()
+  const state = randomString()
+  const nonce = randomString()
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+  sessionStorage.setItem('oidc', JSON.stringify({ verifier, state, nonce, next })) // next travels with the validated state
+
+  const params = new URLSearchParams({
+    client_id: CLIENT_ID,
+    response_type: 'code', // authorization code + PKCE; implicit flow is deprecated
+    redirect_uri: REDIRECT_URI,
+    scope: 'openid profile',
+    state,
+    nonce,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+  })
+  window.location.assign(AUTH_URL + '?' + params)
+}
+
+async function verifyIdToken(idToken: string, nonce: string) {
+  const [h, p, s] = idToken.split('.')
+  if (!h || !p || !s) throw new Error('Malformed ID token')
+  const decode = (part: string) => JSON.parse(new TextDecoder().decode(fromB64url(part)))
+  const header = decode(h)
+  if (header.alg !== 'RS256') throw new Error('Unexpected signing algorithm') // pinned: rejects none/HS256
+
+  const { keys } = await (await fetch(JWKS_URL)).json()
+  const jwk = keys.find((k: { kid?: string; kty?: string }) => k.kid === header.kid && k.kty === 'RSA')
+  if (!jwk) throw new Error('Unknown signing key')
+  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'])
+  const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, fromB64url(s), new TextEncoder().encode(h + '.' + p))
+  if (!valid) throw new Error('Invalid ID token signature')
+
+  const claims = decode(p)
+  const now = Date.now() / 1000
+  const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
+  if (claims.iss !== ISSUER) throw new Error('Wrong issuer')
+  if (!aud.includes(CLIENT_ID)) throw new Error('Wrong audience')
+  if (!(claims.exp + CLOCK_SKEW_S > now) || claims.iat > now + CLOCK_SKEW_S) throw new Error('ID token expired')
+  if (claims.nonce !== nonce) throw new Error('Nonce mismatch')
+  return claims as Record<string, unknown>
+}
+
+export async function finishLogin(search: string) {
+  const params = new URLSearchParams(search)
+  const stored = JSON.parse(sessionStorage.getItem('oidc') ?? 'null')
+  sessionStorage.removeItem('oidc') // single use
+  if (params.get('error')) throw new Error(params.get('error_description') ?? params.get('error')!)
+  const code = params.get('code')
+  if (!stored || !code || params.get('state') !== stored.state) throw new Error('Invalid login response')
+
+  const res = await fetch(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: REDIRECT_URI,
+      client_id: CLIENT_ID,
+      code_verifier: stored.verifier,
+    }),
+  })
+  if (!res.ok) throw new Error('Token exchange failed')
+  const tokens = await res.json()
+  if (!tokens.id_token || !tokens.access_token) throw new Error('Missing tokens')
+  session = { accessToken: tokens.access_token, user: await verifyIdToken(tokens.id_token, stored.nonce) }
+  return safeNext(stored.next)
+}
+
+// pages/Callback.tsx
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import * as oauth from '../lib/oauth'
+
+export function Callback() {
+  const navigate = useNavigate()
+  const [error, setError] = useState<string | null>(null)
+  const started = useRef(false) // the code is single use; StrictMode would run the effect twice
+
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    const search = window.location.search
+    window.history.replaceState(null, '', window.location.pathname) // remove code/state from the address bar
+    oauth.finishLogin(search)
+      .then((next) => navigate(next, { replace: true })) // replace: the callback is not left in history
+      .catch((e) => setError(e instanceof Error ? e.message : 'Sign-in failed'))
+  }, [navigate])
+
+  return error ? <p role="alert">{error}</p> : <p>Signing you in...</p>
+}
+--- short
+// lib/oauth.ts
+const ISSUER = 'https://id.example.com'
+const CLIENT_ID = 'web-app'
+const REDIRECT_URI = window.location.origin + '/callback'
+
+const enc = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const dec = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), (c) => c.charCodeAt(0))
+const rand = () => enc(crypto.getRandomValues(new Uint8Array(32)))
+const safeNext = (n: string | null) => (n && /^\/(?![/\\])/.test(n) ? n : '/')
+
+let session: { accessToken: string; user: Record<string, unknown> } | null = null
+export const getSession = () => session
+
+export async function startLogin() {
+  const next = safeNext(new URLSearchParams(location.search).get('next'))
+  const verifier = rand(), state = rand(), nonce = rand()
+  const challenge = enc(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+  sessionStorage.setItem('oidc', JSON.stringify({ verifier, state, nonce, next }))
+  window.location.assign(ISSUER + '/authorize?' + new URLSearchParams({
+    client_id: CLIENT_ID, response_type: 'code', redirect_uri: REDIRECT_URI, scope: 'openid profile',
+    state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
+  }))
+}
+
+async function verify(idToken: string, nonce: string) {
+  const [h, p, s] = idToken.split('.')
+  if (!s) throw new Error('Malformed ID token')
+  const json = (x: string) => JSON.parse(new TextDecoder().decode(dec(x)))
+  const header = json(h)
+  if (header.alg !== 'RS256') throw new Error('Bad algorithm')
+  const { keys } = await (await fetch(ISSUER + '/.well-known/jwks.json')).json()
+  const jwk = keys.find((k: any) => k.kid === header.kid && k.kty === 'RSA')
+  if (!jwk) throw new Error('Unknown key')
+  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'])
+  if (!(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, dec(s), new TextEncoder().encode(h + '.' + p)))) throw new Error('Bad signature')
+  const c = json(p), now = Date.now() / 1000
+  if (c.iss !== ISSUER || ![c.aud].flat().includes(CLIENT_ID) || !(c.exp + 60 > now) || c.iat > now + 60 || c.nonce !== nonce) throw new Error('Invalid ID token')
+  return c as Record<string, unknown>
+}
+
+export async function finishLogin(search: string) {
+  const q = new URLSearchParams(search)
+  const st = JSON.parse(sessionStorage.getItem('oidc') ?? 'null')
+  sessionStorage.removeItem('oidc')
+  if (q.get('error')) throw new Error(q.get('error_description') ?? q.get('error')!)
+  const code = q.get('code')
+  if (!st || !code || q.get('state') !== st.state) throw new Error('Invalid login response')
+  const res = await fetch(ISSUER + '/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT_URI, client_id: CLIENT_ID, code_verifier: st.verifier }),
+  })
+  if (!res.ok) throw new Error('Token exchange failed')
+  const t = await res.json()
+  if (!t.id_token || !t.access_token) throw new Error('Missing tokens')
+  session = { accessToken: t.access_token, user: await verify(t.id_token, st.nonce) }
+  return safeNext(st.next)
+}
+
+// pages/Callback.tsx
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import * as oauth from '../lib/oauth'
+
+export function Callback() {
+  const navigate = useNavigate()
+  const [error, setError] = useState<string | null>(null)
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    const search = window.location.search
+    window.history.replaceState(null, '', window.location.pathname)
+    oauth.finishLogin(search).then((n) => navigate(n, { replace: true }), (e) => setError(e.message ?? 'Sign-in failed'))
+  }, [navigate])
+  return error ? <p role="alert">{error}</p> : <p>Signing you in...</p>
+}
+--- notes
+- [Critical] Deprecated implicit flow — `response_type: 'token id_token'` puts tokens in the URL fragment · tokens leak via history, referrers and scripts · use authorization code with PKCE (random `code_verifier`, S256 `code_challenge`), ideally exchanged by a BFF that keeps tokens server-side.
+- [Critical] No `state` or `nonce` — login CSRF and token injection are possible, so an attacker can sign a victim into their account · generate random `state`/`nonce`, store them, and reject callbacks that do not match.
+- [High] ID token is only base64-decoded — claims are trusted without verification, and `atob` breaks on base64url · a forged token shows any profile · verify the signature against the provider JWKS with a pinned algorithm, then check `iss`, `aud === client_id`, `exp`/`iat` with small clock skew, and `nonce`.
+- [High] `redirect_uri` is built from the user-controlled `next` — it fails exact matching or, with loose matching, delivers tokens to an attacker-chosen path (open redirect) · use one registered callback URI and keep `next` in stored state after validating it is a same-origin path (starts with `/`, not `//`).
+- [Medium] Tokens stay in the fragment/history, and the access token sits in `sessionStorage` where XSS can read it — clear the URL with `replaceState`/`navigate(..., { replace: true })`, keep tokens in memory or a BFF cookie.
+- [Low] Non-null assertions hide failures — handle `error`/`error_description` and missing tokens.
+- Tests: callback with a wrong `state` is rejected; a token with a bad signature, `alg: none`, wrong `aud`, expired `exp` or wrong nonce is rejected; `next=//evil.example` falls back to `/`; after login the URL has no code or hash and Back does not return to the callback.
+
+@@@ Express JWT Auth Middleware
+--- code
+// server/middleware/requireAuth.ts
+import jwt from 'jsonwebtoken'
+import type { Request, Response, NextFunction } from 'express'
+import { getPublicKey, ISSUER, AUDIENCE } from '../keys'
+import { findUserById } from '../users'
+
+export function requireAuth(role?: 'admin' | 'member') {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const header = req.headers.authorization
+    const bearer = header?.startsWith('Bearer ') ? header.slice(7) : undefined
+    const token = req.cookies?.session ?? bearer
+    if (!token || typeof token !== 'string') return res.status(401).json({ error: 'unauthorized' })
+
+    try {
+      // `kid` is untrusted input: it may only select from the known key set.
+      const kid = jwt.decode(token, { complete: true })?.header.kid
+      const key = kid ? getPublicKey(kid) : undefined
+      if (!key) throw new Error('unknown key')
+
+      const payload = jwt.verify(token, key, {
+        algorithms: ['RS256'], // pinned: rejects alg none and algorithm confusion
+        issuer: ISSUER,
+        audience: AUDIENCE, // tokens minted for other internal services share the keys but not the audience
+        clockTolerance: 5,
+      }) as jwt.JwtPayload
+      if (typeof payload.sub !== 'string') throw new Error('missing subject')
+
+      // Admin access is re-checked against the database, so a demotion applies immediately; tokens are 15 minutes anyway.
+      const currentRole = role === 'admin' ? (await findUserById(payload.sub))?.role : payload.role
+      if (role && currentRole !== role) return res.status(403).json({ error: 'forbidden' })
+
+      req.user = { id: payload.sub, role: currentRole }
+      next()
+    } catch (err) {
+      console.warn('auth rejected', (err as Error).name) // details stay in server logs
+      res.status(401).json({ error: 'unauthorized' })
+    }
+  }
+}
+
+// server/routes/login.ts
+import { Router } from 'express'
+import { sign } from 'jsonwebtoken'
+import { checkPassword, privateKey, keyId } from '../users'
+import { ISSUER, AUDIENCE } from '../keys'
+
+export const login = Router()
+
+login.post('/login', async (req, res) => {
+  const user = await checkPassword(req.body.email, req.body.password)
+  if (!user) return res.sendStatus(401)
+  const token = sign({ sub: user.id, role: user.role }, privateKey, {
+    algorithm: 'RS256',
+    expiresIn: '15m', // short-lived; renew through a refresh flow
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    keyid: keyId,
+  })
+  res.cookie('session', token, {
+    httpOnly: true, // not readable by page scripts
+    secure: true,
+    sameSite: 'strict', // not sent on cross-site requests
+    path: '/',
+    maxAge: 15 * 60 * 1000,
+  })
+  res.json({ ok: true })
+})
+--- short
+// server/middleware/requireAuth.ts
+import jwt from 'jsonwebtoken'
+import type { Request, Response, NextFunction } from 'express'
+import { getPublicKey, ISSUER, AUDIENCE } from '../keys'
+import { findUserById } from '../users'
+
+export function requireAuth(role?: 'admin' | 'member') {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const h = req.headers.authorization
+    const token = req.cookies?.session ?? (h?.startsWith('Bearer ') ? h.slice(7) : undefined)
+    if (typeof token !== 'string' || !token) return res.status(401).json({ error: 'unauthorized' })
+    try {
+      const kid = jwt.decode(token, { complete: true })?.header.kid
+      const key = kid && getPublicKey(kid)
+      if (!key) throw new Error('unknown key')
+      const p = jwt.verify(token, key, { algorithms: ['RS256'], issuer: ISSUER, audience: AUDIENCE, clockTolerance: 5 }) as jwt.JwtPayload
+      if (typeof p.sub !== 'string') throw new Error('no sub')
+      const r = role === 'admin' ? (await findUserById(p.sub))?.role : p.role
+      if (role && r !== role) return res.status(403).json({ error: 'forbidden' })
+      req.user = { id: p.sub, role: r }
+      next()
+    } catch (err) {
+      console.warn('auth rejected', (err as Error).name)
+      res.status(401).json({ error: 'unauthorized' })
+    }
+  }
+}
+
+// server/routes/login.ts
+import { Router } from 'express'
+import { sign } from 'jsonwebtoken'
+import { checkPassword, privateKey, keyId } from '../users'
+import { ISSUER, AUDIENCE } from '../keys'
+
+export const login = Router()
+
+login.post('/login', async (req, res) => {
+  const user = await checkPassword(req.body.email, req.body.password)
+  if (!user) return res.sendStatus(401)
+  const token = sign({ sub: user.id, role: user.role }, privateKey, { algorithm: 'RS256', expiresIn: '15m', issuer: ISSUER, audience: AUDIENCE, keyid: keyId })
+  res.cookie('session', token, { httpOnly: true, secure: true, sameSite: 'strict', maxAge: 900000 })
+  res.json({ ok: true })
+})
+--- notes
+- [Critical] Expired tokens are accepted forever — `ignoreExpiration: true` · a leaked or old token never dies · remove it (a few seconds of `clockTolerance` is fine).
+- [Critical] Algorithms are not pinned — `jwt.verify` is called without `algorithms` · `alg: none` or HS256-with-public-key confusion can forge tokens on weaker setups · pass `{ algorithms: ['RS256'] }`, and treat `kid` as untrusted: look it up only in a known key set, never as a path or query.
+- [High] No `iss`/`aud` checks — tokens issued for other internal services with the same keys pass · cross-service token reuse · sign with and verify `issuer` and `audience`.
+- [High] Role trusted from a 30-day token — a demoted admin keeps admin rights for a month · privilege persists after demotion · issue 5-15 minute access tokens with refresh, and re-check admin role (or a token version/revocation) against the database.
+- [Medium] Error response leaks `err.message` and `stack` — reveals library and internals · help for attackers · return a generic `{ error: 'unauthorized' }` and log details server-side.
+- [Medium] Session cookie lacks `httpOnly`, `secure`, `sameSite`, `maxAge` — readable by XSS and sent cross-site · session theft and CSRF · set all of them and add CSRF protection for cookie-authenticated mutations.
+- [Low] A missing token reaches `jwt.decode(undefined)` — return 401 first and check the `Bearer` scheme explicitly.
+- Tests: expired, `alg: none`, HS256-signed, wrong `aud`/`iss` and unknown `kid` tokens get 401 with a generic body; a demoted admin gets 403 on the next request; the cookie has `HttpOnly; Secure; SameSite`.
+
+@@@ Multi-Tab Logout Flow
+--- code
+// auth/AuthProvider.tsx
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
+
+type Auth = { token: string | null; login: (t: string) => void; logout: () => void }
+const AuthContext = createContext<Auth | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  // In memory only: nothing in localStorage, so a reload on a shared computer cannot restore the session.
+  const [token, setToken] = useState<string | null>(null)
+  const tokenRef = useRef<string | null>(null)
+  const channelRef = useRef<BroadcastChannel | null>(null)
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+
+  // Wipe everything this tab knows, without any request that could refetch private data.
+  const clearLocal = useCallback(() => {
+    tokenRef.current = null
+    setToken(null)
+    void queryClient.cancelQueries()
+    queryClient.clear() // drop cached account data instead of invalidating (which would refetch it)
+    navigate('/login', { replace: true }) // replace, so Back does not return to a protected page
+  }, [queryClient, navigate])
+
+  useEffect(() => {
+    const channel = new BroadcastChannel('auth')
+    channelRef.current = channel
+    channel.onmessage = (e) => {
+      if (e.data === 'logout') clearLocal() // other tabs sign out immediately
+    }
+    // A bfcache restore (Back button) would show the old page from memory; reload to wipe it.
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload()
+    }
+    window.addEventListener('pageshow', onPageShow)
+    // A 401 from any query means the session is gone: treat it as a logout signal.
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type === 'updated' && event.action.type === 'error' && (event.action.error as { status?: number })?.status === 401) {
+        clearLocal()
+      }
+    })
+    return () => {
+      channel.close()
+      channelRef.current = null
+      window.removeEventListener('pageshow', onPageShow)
+      unsubscribe()
+    }
+  }, [queryClient, clearLocal])
+
+  const login = useCallback((t: string) => {
+    tokenRef.current = t
+    setToken(t)
+  }, [])
+
+  const logout = useCallback(() => {
+    const t = tokenRef.current
+    clearLocal()
+    channelRef.current?.postMessage('logout')
+    // Revoke on the server so a stolen token stops working; keepalive survives the navigation.
+    void fetch('/api/logout', {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: true,
+      headers: t ? { Authorization: 'Bearer ' + t } : {},
+    }).catch(() => {})
+  }, [clearLocal])
+
+  const value = useMemo(() => ({ token, login, logout }), [token, login, logout])
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+export const useAuth = () => useContext(AuthContext)!
+
+// server/routes/account.ts
+import { Router } from 'express'
+import { requireSession } from './session'
+
+export const account = Router()
+
+account.get('/api/account', requireSession, async (req, res) => {
+  // Per-user data must never be stored by the CDN or replayed by the browser (including Back).
+  res.set({ 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' })
+  res.json(await req.db.accounts.findById(req.session.userId))
+})
+
+account.post('/api/logout', requireSession, async (req, res) => {
+  await req.db.sessions.revoke(req.session.id) // invalidates the session and its refresh token
+  res.clearCookie('session', { httpOnly: true, secure: true, sameSite: 'strict', path: '/' })
+  res.set('Clear-Site-Data', '"cache", "cookies", "storage"')
+  res.sendStatus(204)
+})
+--- short
+// auth/AuthProvider.tsx
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
+
+type Auth = { token: string | null; login: (t: string) => void; logout: () => void }
+const AuthContext = createContext<Auth | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [token, setToken] = useState<string | null>(null)
+  const ref = useRef<string | null>(null)
+  const ch = useRef<BroadcastChannel | null>(null)
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+
+  const clear = useCallback(() => {
+    ref.current = null
+    setToken(null)
+    void qc.cancelQueries()
+    qc.clear()
+    navigate('/login', { replace: true })
+  }, [qc, navigate])
+
+  useEffect(() => {
+    const c = (ch.current = new BroadcastChannel('auth'))
+    c.onmessage = (e) => e.data === 'logout' && clear()
+    const show = (e: PageTransitionEvent) => e.persisted && location.reload()
+    window.addEventListener('pageshow', show)
+    const unsub = qc.getQueryCache().subscribe((e) => {
+      if (e.type === 'updated' && e.action.type === 'error' && (e.action.error as any)?.status === 401) clear()
+    })
+    return () => { c.close(); ch.current = null; window.removeEventListener('pageshow', show); unsub() }
+  }, [qc, clear])
+
+  const login = useCallback((t: string) => { ref.current = t; setToken(t) }, [])
+  const logout = useCallback(() => {
+    const t = ref.current
+    clear()
+    ch.current?.postMessage('logout')
+    fetch('/api/logout', { method: 'POST', credentials: 'include', keepalive: true, headers: t ? { Authorization: 'Bearer ' + t } : {} }).catch(() => {})
+  }, [clear])
+
+  const value = useMemo(() => ({ token, login, logout }), [token, login, logout])
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+export const useAuth = () => useContext(AuthContext)!
+
+// server/routes/account.ts
+import { Router } from 'express'
+import { requireSession } from './session'
+
+export const account = Router()
+
+account.get('/api/account', requireSession, async (req, res) => {
+  res.set({ 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' })
+  res.json(await req.db.accounts.findById(req.session.userId))
+})
+
+account.post('/api/logout', requireSession, async (req, res) => {
+  await req.db.sessions.revoke(req.session.id)
+  res.clearCookie('session', { httpOnly: true, secure: true, sameSite: 'strict', path: '/' })
+  res.set('Clear-Site-Data', '"cache", "cookies", "storage"')
+  res.sendStatus(204)
+})
+--- notes
+- [Critical] Per-user data is cacheable — `Cache-Control: public, max-age=300` on `/api/account` lets the CDN serve one user's account to others and the browser replay it after logout or via Back · cross-user data leak on shared machines · send `private, no-store` (with `Vary` and a CDN bypass) for every authenticated response.
+- [High] Logout never reaches the server — it only clears client state, so a stolen token stays valid · session theft survives logout · call `POST /api/logout` that revokes the session/refresh token (deny-list or token version), clears the cookies, and optionally sends `Clear-Site-Data`.
+- [High] Token survives in `localStorage` — `logout` does not remove it, so a reload logs the user back in on a shared computer · next person gets the account · remove it (better: an httpOnly cookie or in-memory token with silent refresh).
+- [High] `invalidateQueries()` refetches rather than drops data — cached account data stays in memory and may refetch with leftover credentials · use `cancelQueries()` plus `queryClient.clear()`, and clear persisted query caches and service-worker caches if used.
+- [High] Other tabs stay signed in — nothing notifies them · data stays on screen for the next user · broadcast logout via `BroadcastChannel` (or the `storage` event) so every tab clears state and redirects within a second; treat any 401 as a logout signal.
+- [Medium] `navigate('/login')` pushes history — Back returns to the protected page · use `replace`, handle bfcache `pageshow`, or do a full `location.replace` (simplest way to wipe memory, at the cost of a reload).
+- Tests: log out in tab A and assert tab B redirects within 1s; after logout, reload shows no account data and `localStorage` is empty; Back does not display the account page; the logout call revokes the token (reuse returns 401); account responses carry `private, no-store`.

@@ -1,0 +1,1779 @@
+@@@ Tooltip Positioning Flicker
+--- code
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+
+export function Tooltip({ anchor, children }: { anchor: HTMLElement; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [pos, setPos] = useState({ top: 0, left: 0 });
+
+  // Layout effect: measure and position before the browser paints, so there is no flash at (0,0).
+  useLayoutEffect(() => {
+    const tip = ref.current!;
+    const update = () => {
+      const a = anchor.getBoundingClientRect();
+      const t = tip.getBoundingClientRect();
+      const fitsAbove = a.top - t.height > 0;
+      const left = a.left + a.width / 2 - t.width / 2;
+      const next = {
+        top: fitsAbove ? a.top - t.height : a.bottom,
+        // keep the tooltip fully inside the viewport horizontally
+        left: Math.max(0, Math.min(left, window.innerWidth - t.width)),
+      };
+      // return the previous object when nothing changed so React bails out
+      setPos(p => (p.top === next.top && p.left === next.left ? p : next));
+    };
+
+    update();
+    anchor.setAttribute('aria-describedby', id);
+    window.addEventListener('scroll', update, true); // capture: also catches scrolling containers
+    window.addEventListener('resize', update);
+    const ro = new ResizeObserver(update);
+    ro.observe(tip);
+    return () => {
+      anchor.removeAttribute('aria-describedby');
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+      ro.disconnect();
+    };
+  }, [anchor, id]);
+
+  return (
+    <div
+      ref={ref}
+      id={id}
+      role="tooltip"
+      style={{ position: 'fixed', top: pos.top, left: pos.left }}
+    >
+      {children}
+    </div>
+  );
+}
+--- short
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+
+export function Tooltip({ anchor, children }: { anchor: HTMLElement; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [pos, setPos] = useState({ top: 0, left: 0 });
+
+  useLayoutEffect(() => {
+    const tip = ref.current!;
+    const update = () => {
+      const a = anchor.getBoundingClientRect(), t = tip.getBoundingClientRect();
+      const top = a.top - t.height > 0 ? a.top - t.height : a.bottom;
+      const left = Math.max(0, Math.min(a.left + a.width / 2 - t.width / 2, innerWidth - t.width));
+      setPos(p => (p.top === top && p.left === left ? p : { top, left }));
+    };
+    update();
+    anchor.setAttribute('aria-describedby', id);
+    addEventListener('scroll', update, true);
+    addEventListener('resize', update);
+    const ro = new ResizeObserver(update);
+    ro.observe(tip);
+    return () => {
+      anchor.removeAttribute('aria-describedby');
+      removeEventListener('scroll', update, true);
+      removeEventListener('resize', update);
+      ro.disconnect();
+    };
+  }, [anchor, id]);
+
+  return <div ref={ref} id={id} role="tooltip" style={{ position: 'fixed', ...pos }}>{children}</div>;
+}
+--- notes
+- [High] Infinite render loop — the effect has no dependency array and always calls `setPos` with a new object, so every commit schedules another render · tab burns CPU and React eventually throws "Maximum update depth exceeded" · add `[anchor]` deps and bail out when the computed position is unchanged.
+- [High] Tooltip paints at (0,0) then jumps — measuring in `useEffect` runs after paint · visible flicker on every show · measure in `useLayoutEffect` so the first paint is already positioned.
+- [Medium] Position never tracks scroll or resize — it is computed once per render and `anchor` is not a dependency · tooltip drifts away from its anchor · subscribe to `scroll` (capture, to catch scrolling containers) and `resize`, or use `ResizeObserver`, and remove the listeners in cleanup.
+- [Medium] No horizontal clamping — `left` can be negative or overflow the right edge near viewport sides · tooltip is clipped and unreadable · clamp with `Math.max(0, Math.min(left, window.innerWidth - width))`.
+- [Low] Anchor is not linked to the tooltip — nothing sets `aria-describedby` · screen readers never announce the text · give the tooltip an `id` (`useId`) and set it on the anchor, removing it in cleanup.
+- Tests: render near the top edge and assert it flips below; anchor at x=0 and at the right edge and assert `left` stays within `[0, innerWidth - width]`; fire `scroll` and `resize` and assert the position updates; unmount and assert listeners are removed; spy on render count to confirm no loop.
+
+@@@ Shipping Address Editor
+--- code
+import { useState, type ChangeEvent, type FormEvent } from 'react';
+
+type Address = { line1: string; line2?: string; city: string; postcode: string };
+type Props = { initial?: Address; onSave: (a: Address) => void; onCancel: () => void };
+type Draft = { line1: string; line2: string; city: string; postcode: string };
+type Errors = Partial<Record<'line1' | 'city' | 'postcode', string>>;
+
+// If `initial` can change while the editor stays mounted, render it with key={initial?.id}
+// (or similar) so the draft state resets instead of going stale.
+export function AddressEditor({ initial, onSave, onCancel }: Props) {
+  // Copy into local state with full defaults: never alias the prop, never leave a value undefined.
+  const [draft, setDraft] = useState<Draft>({
+    line1: initial?.line1 ?? '',
+    line2: initial?.line2 ?? '',
+    city: initial?.city ?? '',
+    postcode: initial?.postcode ?? '',
+  });
+  const [errors, setErrors] = useState<Errors>({});
+
+  const update = (field: keyof Draft) => (e: ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setDraft(d => ({ ...d, [field]: value }));
+  };
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const clean: Draft = {
+      line1: draft.line1.trim(),
+      line2: draft.line2.trim(),
+      city: draft.city.trim(),
+      postcode: draft.postcode.trim(),
+    };
+    const next: Errors = {};
+    if (!clean.line1) next.line1 = 'Line 1 is required';
+    if (!clean.city) next.city = 'City is required';
+    if (!clean.postcode) next.postcode = 'Postcode is required';
+    setErrors(next);
+    if (Object.keys(next).length) return;
+    onSave({ ...clean, line2: clean.line2 || undefined });
+  }
+
+  const field = (name: keyof Draft, label: string, required: boolean) => (
+    <label>
+      {label}{' '}
+      <input
+        value={draft[name]}
+        onChange={update(name)}
+        required={required}
+        aria-invalid={name in errors ? true : undefined}
+        aria-describedby={name in errors ? name + '-error' : undefined}
+      />
+      {name in errors && <span id={name + '-error'} role="alert">{errors[name as keyof Errors]}</span>}
+    </label>
+  );
+
+  return (
+    <form onSubmit={submit} noValidate>
+      {field('line1', 'Line 1', true)}
+      {field('line2', 'Line 2', false)}
+      {field('city', 'City', true)}
+      {field('postcode', 'Postcode', true)}
+      <button type="submit">Save</button>
+      <button type="button" onClick={onCancel}>Cancel</button>
+    </form>
+  );
+}
+--- short
+import { useState, type FormEvent } from 'react';
+
+type Address = { line1: string; line2?: string; city: string; postcode: string };
+type Props = { initial?: Address; onSave: (a: Address) => void; onCancel: () => void };
+
+export function AddressEditor({ initial, onSave, onCancel }: Props) {
+  const [d, setD] = useState({ line1: '', line2: '', city: '', postcode: '', ...initial });
+  const [bad, setBad] = useState<string[]>([]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const c = Object.fromEntries(Object.entries(d).map(([k, v]) => [k, (v ?? '').trim()])) as typeof d;
+    const missing = (['line1', 'city', 'postcode'] as const).filter(k => !c[k]);
+    setBad(missing);
+    if (!missing.length) onSave({ ...c, line2: c.line2 || undefined });
+  }
+
+  const f = (k: keyof typeof d, label: string, req = true) => (
+    <label>
+      {label}{' '}
+      <input
+        value={d[k] ?? ''}
+        required={req}
+        aria-invalid={bad.includes(k) || undefined}
+        onChange={e => { const v = e.target.value; setD(s => ({ ...s, [k]: v })); }}
+      />
+      {bad.includes(k) && <span role="alert">{label} is required</span>}
+    </label>
+  );
+
+  return (
+    <form onSubmit={submit} noValidate>
+      {f('line1', 'Line 1')}
+      {f('line2', 'Line 2', false)}
+      {f('city', 'City')}
+      {f('postcode', 'Postcode')}
+      <button type="submit">Save</button>
+      <button type="button" onClick={onCancel}>Cancel</button>
+    </form>
+  );
+}
+--- notes
+- [High] Cancel does not discard edits — `useState(initial ?? {})` aliases the parent's object and `update` mutates it with `address[field] = ...` · the "saved" address changes in the parent before Save and Cancel cannot restore it · copy into local state and update immutably with `setAddress(a => ({ ...a, [field]: value }))`.
+- [High] Required fields are not validated — `address as Address` hides that `line1`, `city` and `postcode` may be missing, and whitespace-only values pass · incomplete addresses reach `onSave` and the backend · trim, validate the three required fields, block submit and show errors with `required`, `aria-invalid` and `role="alert"`.
+- [Medium] Controlled/uncontrolled warnings — fields start as `undefined`, so inputs flip from uncontrolled to controlled on first keystroke · console warnings and lost input state · initialise every field with `?? ''` defaults.
+- [Low] Draft goes stale when `initial` changes — state is seeded only once · editing a different address shows old data · mount with `key={initial?.id}` so the form resets.
+- [Low] `line2` is saved as an empty string — optional field is not normalised · downstream code sees `''` instead of absent · convert empty to `undefined` before `onSave`.
+- Tests: edit a field then Cancel and assert the original object is unchanged; submit with empty or spaces-only line 1, city, postcode and assert `onSave` is not called and errors show; leave line 2 empty and assert it saves as `undefined`; spy on `console.error` while typing to assert no warnings.
+
+@@@ Orders Table Filtering
+--- code
+import { memo, useDeferredValue, useMemo, useState, type CSSProperties } from 'react';
+
+type Order = { id: string; customer: string; total: number; status: string };
+type RowProps = { order: Order; onSelect: (id: string) => void; selected: boolean };
+
+// Striping lives in CSS so rows need no per-row style object:
+//   tbody tr:nth-child(even) { background: #f7f7f7 }
+//   tbody tr.selected { background: #dbeafe }
+const OrderRow = memo(function OrderRow({ order, onSelect, selected }: RowProps) {
+  return (
+    <tr className={selected ? 'selected' : undefined}>
+      <td>
+        {/* a real button makes selection focusable and keyboard operable (Enter / Space) */}
+        <button type="button" aria-pressed={selected} onClick={() => onSelect(order.id)}>
+          {order.customer}
+        </button>
+      </td>
+      <td>{order.total.toFixed(2)}</td>
+      <td>{order.status}</td>
+    </tr>
+  );
+});
+
+export function OrdersTable({ orders }: { orders: Order[] }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
+  const visible = useMemo(() => {
+    const q = deferredQuery.toLowerCase();
+    return orders.filter(o => o.customer.toLowerCase().includes(q));
+  }, [orders, deferredQuery]);
+
+  return (
+    <>
+      <input aria-label="Filter by customer" value={query} onChange={e => setQuery(e.target.value)} />
+      <table>
+        <tbody>
+          {visible.map(o => (
+            <OrderRow
+              key={o.id}
+              order={o}
+              onSelect={setSelectedId} // stable identity, so memo can skip unchanged rows
+              selected={selectedId === o.id}
+            />
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+--- short
+import { memo, useDeferredValue, useMemo, useState } from 'react';
+
+type Order = { id: string; customer: string; total: number; status: string };
+
+const OrderRow = memo(function OrderRow({ order, onSelect, selected }: { order: Order; onSelect: (id: string) => void; selected: boolean }) {
+  return (
+    <tr className={selected ? 'selected' : undefined}>
+      <td><button type="button" aria-pressed={selected} onClick={() => onSelect(order.id)}>{order.customer}</button></td>
+      <td>{order.total.toFixed(2)}</td>
+      <td>{order.status}</td>
+    </tr>
+  );
+});
+
+export function OrdersTable({ orders }: { orders: Order[] }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const q = useDeferredValue(query).toLowerCase();
+  const visible = useMemo(() => orders.filter(o => o.customer.toLowerCase().includes(q)), [orders, q]);
+
+  return (
+    <>
+      <input aria-label="Filter by customer" value={query} onChange={e => setQuery(e.target.value)} />
+      <table>
+        <tbody>
+          {visible.map(o => <OrderRow key={o.id} order={o} onSelect={setSelectedId} selected={selectedId === o.id} />)}
+        </tbody>
+      </table>
+    </>
+  );
+}
+--- notes
+- [High] `memo` never bails out — the inline `style` object and inline `onSelect` arrow are new props on every render, so all 2,000 rows re-render per keystroke · laggy typing on large tables · pass `setSelectedId` directly (stable) and move striping to CSS (`nth-child`) or a string `className`.
+- [High] `key={i}` on a filtered list — React reuses row instances for different orders when the list shrinks · wrong rows keep stale state/highlight and extra DOM churn · use `key={o.id}`.
+- [High] Selection is mouse-only — a clickable `<tr>` is not focusable and has no key handling · keyboard and screen reader users cannot select orders · render a `<button>` in a cell (or use `role="grid"` with full keyboard handling).
+- [Medium] Invalid ARIA — `aria-selected` is only valid on grid/listbox/tab roles, not on a plain table row · assistive tech ignores or misreports selection · use `aria-pressed` on the button plus a `selected` class.
+- [Low] Filter work runs on every urgent render — `orders.filter` is recomputed each keystroke and on unrelated state changes · extra main-thread cost · wrap in `useMemo` and feed it `useDeferredValue(query)`.
+- Tests: use a render counter on `OrderRow` and assert unchanged rows do not re-render while typing; filter then select and assert only that order has `aria-pressed="true"`; Tab to a row button and press Enter/Space to select; check stripe order after filtering.
+
+@@@ Report Export Error Handling
+--- code
+import type * as React from 'react'
+declare function ReportTable(props: { reportId: string }): React.ReactElement
+
+import { Component, useState, type ReactNode } from 'react';
+
+// Catches render errors of the table only. It does NOT catch errors thrown in event handlers or async code.
+class ReportErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown, info: React.ErrorInfo) {
+    console.error('Report render failed', error, info.componentStack);
+  }
+  render() {
+    return this.state.failed ? <p role="alert">Something went wrong.</p> : this.props.children;
+  }
+}
+
+function ExportButton({ reportId }: { reportId: string }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleExport() {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/reports/' + encodeURIComponent(reportId) + '/export', { method: 'POST' });
+      if (!res.ok) throw new Error('Export failed with status ' + res.status);
+      const { url } = await res.json();
+      // Only follow same-origin URLs: blocks open redirects and javascript: URLs.
+      const target = new URL(url, window.location.origin);
+      if (target.origin !== window.location.origin) throw new Error('Unexpected download origin');
+      window.location.assign(target.href);
+    } catch (err) {
+      console.error(err);
+      setError('Export failed. Please try again.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" onClick={handleExport} disabled={pending}>
+        {pending ? 'Exporting…' : 'Export CSV'}
+      </button>
+      {error && <span role="alert">{error}</span>}
+    </>
+  );
+}
+
+export function ReportPage({ reportId }: { reportId: string }) {
+  return (
+    <>
+      <ReportErrorBoundary>
+        <ReportTable reportId={reportId} />
+      </ReportErrorBoundary>
+      <ExportButton reportId={reportId} />
+    </>
+  );
+}
+--- short
+import type * as React from 'react'
+declare function ReportTable(props: { reportId: string }): React.ReactElement
+
+import { Component, useState, type ReactNode } from 'react';
+
+class ReportErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(e: unknown) { console.error(e); }
+  render() { return this.state.failed ? <p role="alert">Something went wrong.</p> : this.props.children; }
+}
+
+function ExportButton({ reportId }: { reportId: string }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+
+  async function handleExport() {
+    setPending(true);
+    setError(false);
+    try {
+      const res = await fetch('/api/reports/' + encodeURIComponent(reportId) + '/export', { method: 'POST' });
+      if (!res.ok) throw new Error(String(res.status));
+      const u = new URL((await res.json()).url, location.origin);
+      if (u.origin !== location.origin) throw new Error('origin');
+      location.assign(u.href);
+    } catch {
+      setError(true);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" onClick={handleExport} disabled={pending}>{pending ? 'Exporting…' : 'Export CSV'}</button>
+      {error && <span role="alert">Export failed. Please try again.</span>}
+    </>
+  );
+}
+
+export function ReportPage({ reportId }: { reportId: string }) {
+  return (
+    <>
+      <ReportErrorBoundary><ReportTable reportId={reportId} /></ReportErrorBoundary>
+      <ExportButton reportId={reportId} />
+    </>
+  );
+}
+--- notes
+- [Critical] Unvalidated redirect target — `window.location.href = url` follows whatever the response contains · open redirect or `javascript:` URL execution (XSS) if the API is compromised or spoofed · parse with `new URL(url, location.origin)`, require the same origin and only then navigate.
+- [High] Export failures are never shown — error boundaries do not catch errors in event handlers or async code, so a failed `fetch` or `json()` becomes an unhandled rejection with no UI · users click and nothing happens · wrap the handler in `try/catch` and keep local error state rendered inline with `role="alert"`.
+- [High] HTTP errors are parsed as success — `res.ok` is not checked, so a 500 body is read as `{ url }` and navigation goes to `undefined` · broken navigation instead of an error message · throw when `!res.ok` before `res.json()`.
+- [Medium] Duplicate exports possible — no pending state, so double clicks start several export jobs · wasted server work and duplicate files · track `pending`, disable the button and ignore clicks while it is set.
+- [Medium] Boundary wraps too much — it also wraps `ExportButton`, so a render error hides the button and report together, and it logs nothing · add `componentDidCatch` for logging and wrap only `ReportTable` so the export UI and its error stay visible.
+- Tests: mock `fetch` to reject, return 500, and return a cross-origin or `javascript:` URL and assert an inline alert with the table still rendered and no navigation; click twice quickly and assert one request and a disabled button; make `ReportTable` throw and assert the fallback shows while the button remains.
+
+@@@ Product Reviews with use()
+--- code
+'use client';
+import type * as React from 'react'
+type Product = { id: string; name: string }
+declare function ProductDetails(props: { product: Product }): React.ReactElement
+
+import { Component, Suspense, use, useState, type ReactNode } from 'react';
+
+type Review = { id: string; author: string; rating: number; body: string };
+
+// One promise per product, created outside render so use() sees a stable promise (fetched once).
+const reviewCache = new Map<string, Promise<Review[]>>();
+function fetchReviews(productId: string): Promise<Review[]> {
+  let p = reviewCache.get(productId);
+  if (!p) {
+    p = fetch('/api/products/' + encodeURIComponent(productId) + '/reviews').then(r => {
+      if (!r.ok) throw new Error('Failed to load reviews (' + r.status + ')');
+      return r.json() as Promise<Review[]>;
+    });
+    reviewCache.set(productId, p);
+  }
+  return p;
+}
+
+class ReviewsBoundary extends Component<{ productId: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  retry = () => {
+    reviewCache.delete(this.props.productId); // next render creates a fresh promise
+    this.setState({ failed: false });
+  };
+  render() {
+    return this.state.failed ? (
+      <div role="alert">
+        <p>Reviews could not be loaded.</p>
+        <button type="button" onClick={this.retry}>Retry</button>
+      </div>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
+function ReviewList({ productId }: { productId: string }) {
+  const reviews = use(fetchReviews(productId));
+  const [sort, setSort] = useState<'new' | 'top'>('new');
+  // copy before sorting: the cached array is shared and must not be mutated
+  const sorted = sort === 'top' ? [...reviews].sort((a, b) => b.rating - a.rating) : reviews;
+
+  return (
+    <section aria-label="Customer reviews">
+      <label>
+        Sort by{' '}
+        <select value={sort} onChange={e => setSort(e.target.value as 'new' | 'top')}>
+          <option value="new">Newest</option>
+          <option value="top">Top rated</option>
+        </select>
+      </label>
+      {sorted.map(r => (
+        <article key={r.id}>
+          <strong>{r.author}</strong> {r.rating}/5
+          <div>{r.body}</div>
+        </article>
+      ))}
+    </section>
+  );
+}
+
+export function ProductPage({ product }: { product: Product }) {
+  return (
+    <main>
+      <ProductDetails product={product} />
+      <ReviewsBoundary productId={product.id} key={product.id}>
+        <Suspense fallback={<p role="status">Loading reviews…</p>}>
+          <ReviewList productId={product.id} />
+        </Suspense>
+      </ReviewsBoundary>
+    </main>
+  );
+}
+--- short
+'use client';
+import type * as React from 'react'
+type Product = { id: string; name: string }
+declare function ProductDetails(props: { product: Product }): React.ReactElement
+
+import { Component, Suspense, use, useState, type ReactNode } from 'react';
+
+type Review = { id: string; author: string; rating: number; body: string };
+
+const cache = new Map<string, Promise<Review[]>>();
+const fetchReviews = (id: string) => {
+  if (!cache.has(id)) {
+    cache.set(id, fetch('/api/products/' + encodeURIComponent(id) + '/reviews').then(r => {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    }));
+  }
+  return cache.get(id)!;
+};
+
+class Boundary extends Component<{ id: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    return this.state.failed ? (
+      <div role="alert">
+        Reviews could not be loaded.
+        <button type="button" onClick={() => { cache.delete(this.props.id); this.setState({ failed: false }); }}>Retry</button>
+      </div>
+    ) : this.props.children;
+  }
+}
+
+function ReviewList({ productId }: { productId: string }) {
+  const reviews = use(fetchReviews(productId));
+  const [sort, setSort] = useState<'new' | 'top'>('new');
+  const list = sort === 'top' ? [...reviews].sort((a, b) => b.rating - a.rating) : reviews;
+  return (
+    <section aria-label="Customer reviews">
+      <label>
+        Sort by{' '}
+        <select value={sort} onChange={e => setSort(e.target.value as 'new' | 'top')}>
+          <option value="new">Newest</option>
+          <option value="top">Top rated</option>
+        </select>
+      </label>
+      {list.map(r => <article key={r.id}><strong>{r.author}</strong> {r.rating}/5<div>{r.body}</div></article>)}
+    </section>
+  );
+}
+
+export function ProductPage({ product }: { product: Product }) {
+  return (
+    <main>
+      <ProductDetails product={product} />
+      <Boundary id={product.id} key={product.id}>
+        <Suspense fallback={<p role="status">Loading reviews…</p>}>
+          <ReviewList productId={product.id} />
+        </Suspense>
+      </Boundary>
+    </main>
+  );
+}
+--- notes
+- [Critical] Stored XSS — `dangerouslySetInnerHTML={{ __html: r.body }}` injects user-generated text as HTML · any reviewer can run script in every shopper's session · render `{r.body}` as plain text (or sanitize with a vetted library if HTML is ever required).
+- [High] Promise created during render — `use(fetchReviews(productId))` makes a new promise on every render, so React suspends, refetches and re-suspends (and a sort change refetches) · request loop and flashing spinner · create the promise once per product (module cache, parent or server component) and pass or look it up stably.
+- [High] No local Suspense or error handling — without a boundary the whole page suspends, and `fetch(...).then(r => r.json())` ignores `r.ok`, so HTTP errors resolve as data · product details are blocked and failures are not retryable · wrap `ReviewList` in its own `<Suspense>` plus an error boundary whose retry clears the cached promise, and throw on `!r.ok`.
+- [High] `reviews.sort()` mutates the shared array — sorting by "top" reorders the cached data in place · "Newest" then shows the wrong order · sort a copy (`[...reviews].sort(...)` or `toSorted`).
+- [Low] The sort `<select>` has no accessible name — nothing labels it · screen readers announce an unnamed combobox · wrap it in a `<label>`.
+- Tests: assert `fetch` is called once across re-renders and sort changes; reject the request (and return 500) and assert the retry panel shows while `ProductDetails` stays rendered, then retry succeeds; render a body of `<img onerror=...>` and assert it appears as text; switch sort twice and assert the original order is restored.
+
+@@@ Optimistic Like Button
+--- code
+'use client';
+import { startTransition, useOptimistic, useRef, useState } from 'react';
+import { toggleLike } from './actions';
+
+type Props = { postId: string; initialLiked: boolean; initialCount: number };
+type LikeState = { liked: boolean; count: number };
+
+// Assumed contract: toggleLike(postId, liked) is idempotent ("set liked = X"), derives the user
+// from the server session (never from a client-supplied id) and returns the confirmed LikeState.
+export function LikeButton({ postId, initialLiked, initialCount }: Props) {
+  const [confirmed, setConfirmed] = useState<LikeState>({ liked: initialLiked, count: initialCount });
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
+
+  const [optimistic, setOptimistic] = useOptimistic(
+    confirmed,
+    (state, nextLiked: boolean): LikeState => ({
+      liked: nextLiked,
+      // move by the difference so repeating the same value never double counts
+      count: state.count + Number(nextLiked) - Number(state.liked),
+    }),
+  );
+
+  function onClick() {
+    const nextLiked = !optimistic.liked; // base on what the user currently sees
+    const id = ++latest.current;
+    setError(null);
+    startTransition(async () => {
+      setOptimistic(nextLiked);
+      try {
+        const result = await toggleLike(postId, nextLiked);
+        if (id === latest.current) setConfirmed(result); // ignore stale responses
+      } catch {
+        if (id === latest.current) setError('Could not update your like. Please try again.');
+      }
+    });
+  }
+
+  return (
+    <>
+      <button type="button" aria-pressed={optimistic.liked} aria-label={`Like, ${optimistic.count} likes`} onClick={onClick}>
+        <span aria-hidden="true">{optimistic.liked ? '♥' : '♡'}</span> {optimistic.count}
+      </button>
+      {error && <span role="alert">{error}</span>}
+    </>
+  );
+}
+--- short
+'use client';
+import { startTransition, useOptimistic, useRef, useState } from 'react';
+import { toggleLike } from './actions';
+
+type Props = { postId: string; initialLiked: boolean; initialCount: number };
+
+export function LikeButton({ postId, initialLiked, initialCount }: Props) {
+  const [base, setBase] = useState({ liked: initialLiked, count: initialCount });
+  const [error, setError] = useState(false);
+  const last = useRef(0);
+  const [o, setO] = useOptimistic(base, (s, liked: boolean) => ({ liked, count: s.count + +liked - +s.liked }));
+
+  function onClick() {
+    const liked = !o.liked, id = ++last.current;
+    setError(false);
+    startTransition(async () => {
+      setO(liked);
+      try {
+        const r = await toggleLike(postId, liked);
+        if (id === last.current) setBase(r);
+      } catch {
+        if (id === last.current) setError(true);
+      }
+    });
+  }
+
+  return (
+    <>
+      <button type="button" aria-pressed={o.liked} aria-label={`Like, ${o.count} likes`} onClick={onClick}>
+        <span aria-hidden="true">{o.liked ? '♥' : '♡'}</span> {o.count}
+      </button>
+      {error && <span role="alert">Could not update your like. Please try again.</span>}
+    </>
+  );
+}
+--- notes
+- [High] `setOptimistic` runs outside a transition — it is called in a plain `onClick`, so React warns and the optimistic value is discarded immediately · no instant feedback · call it inside `startTransition(async () => ...)` or a form action.
+- [High] Confirmed state is never updated — `setLiked`/`setCount` are never called after `toggleLike`, so when the transition ends the UI snaps back to the old base · like appears not to persist · set the confirmed state from the server result inside the transition.
+- [High] Reducer always adds 1 — unliking increments the counter · count drifts in the wrong direction · compute the delta from the target state (`+nextLiked - +state.liked`).
+- [High] Rapid taps and stale state — `!liked` is read from committed state while the UI shows the optimistic value, and responses can land out of order · the final server state can differ from the last tap · derive the target from `optimistic.liked`, make the server call idempotent (set `liked=true/false`) and ignore responses that are not the latest.
+- [Medium] No failure handling — a rejected `toggleLike` is unhandled · silent rollback with no message · `try/catch`, let the optimistic value revert and show an alert; the server must derive the user from the session.
+- [Medium] Not accessible — an icon-only button gives screen readers no state · liked status is never announced · add `aria-pressed` and an `aria-label` with the count.
+- Tests: click once and assert immediate toggle with count ±1 and it persists after the mocked server resolves; click unlike and assert count decrements; reject the call and assert rollback plus alert; click three times quickly with delayed responses and assert the final state matches the last tap; assert `aria-pressed` flips.
+
+@@@ Chat Room Effect Events
+--- code
+import type * as React from 'react'
+type Message = { id: string; text: string }
+declare function showToast(text: string, theme: string): void
+declare const analytics: { track(event: string, data: Record<string, unknown>): void }
+declare function createConnection(roomId: string): {
+  on(event: 'connected', handler: () => void): void
+  on(event: 'message', handler: (msg: Message) => void): void
+  connect(): void
+  disconnect(): void
+}
+declare function MessageList(props: { messages: Message[]; onReply: (msg: Message) => void }): React.ReactElement
+
+import { useEffect, useEffectEvent, useState } from 'react';
+
+type Props = { roomId: string; theme: 'light' | 'dark'; userId: string };
+
+export function ChatRoom({ roomId, theme, userId }: Props) {
+  const [messages, setMessages] = useState<Message[]>([]);
+
+  // Effect Event: reads the latest theme/userId without making them reactive dependencies.
+  // It is only called from inside the effect and is never passed to children.
+  const onConnected = useEffectEvent(() => {
+    showToast('Connected to ' + roomId, theme);
+    analytics.track('room_joined', { roomId, userId });
+  });
+
+  // Ordinary handler for user replies: appends immediately, using the latest state.
+  const addMessage = (msg: Message) => setMessages(prev => [...prev, msg]);
+
+  // Only roomId is reactive: switching rooms disconnects, clears and reconnects. Theme changes do not.
+  useEffect(() => {
+    setMessages([]);
+    const conn = createConnection(roomId);
+    conn.on('connected', () => onConnected());
+    conn.on('message', msg => setMessages(prev => [...prev, msg])); // functional update: bursts are never dropped
+    conn.connect();
+    return () => conn.disconnect();
+  }, [roomId]);
+
+  return <MessageList messages={messages} onReply={addMessage} />;
+}
+--- short
+import type * as React from 'react'
+type Message = { id: string; text: string }
+declare function showToast(text: string, theme: string): void
+declare const analytics: { track(event: string, data: Record<string, unknown>): void }
+declare function createConnection(roomId: string): {
+  on(event: 'connected', handler: () => void): void
+  on(event: 'message', handler: (msg: Message) => void): void
+  connect(): void
+  disconnect(): void
+}
+declare function MessageList(props: { messages: Message[]; onReply: (msg: Message) => void }): React.ReactElement
+
+import { useEffect, useEffectEvent, useState } from 'react';
+
+export function ChatRoom({ roomId, theme, userId }: { roomId: string; theme: 'light' | 'dark'; userId: string }) {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const add = (m: Message) => setMessages(p => [...p, m]);
+  const onConnected = useEffectEvent(() => {
+    showToast('Connected to ' + roomId, theme);
+    analytics.track('room_joined', { roomId, userId });
+  });
+
+  useEffect(() => {
+    setMessages([]);
+    const c = createConnection(roomId);
+    c.on('connected', () => onConnected());
+    c.on('message', m => setMessages(p => [...p, m]));
+    c.connect();
+    return () => c.disconnect();
+  }, [roomId]);
+
+  return <MessageList messages={messages} onReply={add} />;
+}
+--- notes
+- [High] Room switching never reconnects — the whole connection is inside `useEffectEvent`, which hides the reactive `roomId` from the effect; deps are the effect event identities instead · users stay on the first room, or reconnect on unrelated re-renders · create and disconnect the connection inside the effect and depend on `[roomId]`.
+- [High] Effect Events in the dependency array — `connect` and `onConnected` are listed as deps, which the lint rule forbids and whose identity is not meant to be reactive · confusing re-run behaviour and broken lint · remove them from deps.
+- [High] Messages are dropped in bursts — `setMessages([...messages, msg])` reads a stale `messages` snapshot · simultaneous messages overwrite each other · use `setMessages(prev => [...prev, msg])`.
+- [Medium] Old messages survive a room change — state is never reset · the new room shows the previous room's history · call `setMessages([])` at effect start (or render with `key={roomId}`).
+- [Medium] Effect Event misused as a callback — `onMessage` is passed to `MessageList` as `onReply`, and effect events may only be called from effects · runtime error or stale closure when replying · use a normal handler that appends with a functional update.
+- [Low] Keep only non-reactive logic (toast with `theme`, analytics with `userId`) in the effect event so theme changes do not reconnect.
+- Tests: switch room and assert one disconnect, one connect and cleared messages; change theme and assert no reconnect; emit 100 messages synchronously and assert all rendered; call `onReply` and assert immediate append; assert one toast and one analytics call per connection.
+
+@@@ Match Center Activity Tabs
+--- code
+import type * as React from 'react'
+type Score = { home: number; away: number }
+declare function ScoreTicker(props: { scores: Score[] }): React.ReactElement
+
+import { Activity, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+function LiveScores({ matchId }: { matchId: string }) {
+  const [scores, setScores] = useState<Score[]>([]);
+  const [disconnected, setDisconnected] = useState(false);
+
+  // Activity "hidden" runs effect cleanups (socket closes) but keeps state; showing it runs the effect again.
+  // If the feed supports it, request a snapshot/since-id on connect to resync events missed while hidden.
+  useEffect(() => {
+    setDisconnected(false);
+    const ws = new WebSocket('wss://feed.example.com/matches/' + encodeURIComponent(matchId));
+    ws.onmessage = e => {
+      try {
+        const score = JSON.parse(e.data) as Score;
+        setScores(prev => [...prev, score].slice(-50));
+      } catch {
+        // ignore malformed frames
+      }
+    };
+    ws.onerror = ws.onclose = () => setDisconnected(true);
+    return () => {
+      ws.onerror = ws.onclose = null;
+      ws.close();
+    };
+  }, [matchId]);
+
+  return (
+    <>
+      {disconnected && <p role="status">Live feed disconnected.</p>}
+      <ScoreTicker scores={scores} />
+    </>
+  );
+}
+
+function Highlights({ src }: { src: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  // Hidden Activity only sets display:none; pause explicitly when the tab is hidden or unmounted.
+  useLayoutEffect(() => {
+    const video = ref.current;
+    return () => video?.pause();
+  }, []);
+  return <video ref={ref} src={src} controls />;
+}
+
+export function MatchCenter({ matchId, highlightUrl }: { matchId: string; highlightUrl: string }) {
+  const [tab, setTab] = useState<'live' | 'video'>('live');
+  return (
+    <>
+      <div role="tablist" aria-label="Match Center">
+        <button
+          role="tab"
+          id="tab-live"
+          aria-selected={tab === 'live'}
+          aria-controls="panel-live"
+          onClick={() => setTab('live')}
+        >
+          Live
+        </button>
+        <button
+          role="tab"
+          id="tab-video"
+          aria-selected={tab === 'video'}
+          aria-controls="panel-video"
+          onClick={() => setTab('video')}
+        >
+          Highlights
+        </button>
+      </div>
+      <Activity mode={tab === 'live' ? 'visible' : 'hidden'}>
+        <div role="tabpanel" id="panel-live" aria-labelledby="tab-live">
+          <LiveScores key={matchId} matchId={matchId} />
+        </div>
+      </Activity>
+      <Activity mode={tab === 'video' ? 'visible' : 'hidden'}>
+        <div role="tabpanel" id="panel-video" aria-labelledby="tab-video">
+          <Highlights src={highlightUrl} />
+        </div>
+      </Activity>
+    </>
+  );
+}
+--- short
+import type * as React from 'react'
+type Score = { home: number; away: number }
+declare function ScoreTicker(props: { scores: Score[] }): React.ReactElement
+
+import { Activity, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+function LiveScores({ matchId }: { matchId: string }) {
+  const [scores, setScores] = useState<Score[]>([]);
+  const [down, setDown] = useState(false);
+
+  useEffect(() => {
+    setDown(false);
+    const ws = new WebSocket('wss://feed.example.com/matches/' + encodeURIComponent(matchId));
+    ws.onmessage = e => {
+      try { setScores(p => [...p, JSON.parse(e.data)].slice(-50)); } catch {}
+    };
+    ws.onerror = ws.onclose = () => setDown(true);
+    return () => { ws.onerror = ws.onclose = null; ws.close(); };
+  }, [matchId]);
+
+  return (
+    <>
+      {down && <p role="status">Live feed disconnected.</p>}
+      <ScoreTicker scores={scores} />
+    </>
+  );
+}
+
+function Highlights({ src }: { src: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useLayoutEffect(() => { const v = ref.current; return () => v?.pause(); }, []);
+  return <video ref={ref} src={src} controls />;
+}
+
+export function MatchCenter({ matchId, highlightUrl }: { matchId: string; highlightUrl: string }) {
+  const [tab, setTab] = useState<'live' | 'video'>('live');
+  const t = (id: 'live' | 'video', label: string) => (
+    <button role="tab" id={'tab-' + id} aria-selected={tab === id} aria-controls={'panel-' + id} onClick={() => setTab(id)}>{label}</button>
+  );
+  const panel = (id: 'live' | 'video', body: React.ReactNode) => (
+    <Activity mode={tab === id ? 'visible' : 'hidden'}>
+      <div role="tabpanel" id={'panel-' + id} aria-labelledby={'tab-' + id}>{body}</div>
+    </Activity>
+  );
+  return (
+    <>
+      <div role="tablist" aria-label="Match Center">{t('live', 'Live')}{t('video', 'Highlights')}</div>
+      {panel('live', <LiveScores key={matchId} matchId={matchId} />)}
+      {panel('video', <Highlights src={highlightUrl} />)}
+    </>
+  );
+}
+--- notes
+- [High] Socket leaks and ignores `matchId` — the effect returns no cleanup and the `socketRef` guard skips every later run · the connection is never closed, never follows a new match and keeps streaming while the tab is hidden · remove the guard, return `() => ws.close()` and depend on `[matchId]`; Activity cleans up on hide and reconnects on show.
+- [High] Highlights keep playing audio — hidden `Activity` keeps the DOM with `display: none`, so the `<video>` is not paused · sound plays from an invisible tab · pause it in a layout-effect cleanup via a ref.
+- [Medium] Ticker grows unbounded — every frame is appended · memory growth and slow renders during long matches · cap with `[...prev, score].slice(-50)`.
+- [Medium] Fragile socket handling — `JSON.parse` is unguarded and `onerror`/`onclose` are ignored · one bad frame throws and a dropped feed looks like "no score changes" · wrap parsing in `try/catch`, surface a disconnected status, and resync missed events on reconnect.
+- [Medium] Tabs are not accessible — plain buttons with no semantics · screen readers cannot tell which view is active · use `role="tablist"`, `tab` with `aria-selected`/`aria-controls`, and `tabpanel` with `aria-labelledby`.
+- [Low] Reset live state when `matchId` changes (`key={matchId}`) so one match's scores never show under another.
+- Tests: toggle tabs and assert the socket closes on hide and reopens on show with ticker state preserved; change `matchId` and assert the old socket closes; hide Highlights while playing and assert `paused`; push 60 events and assert 50; send invalid JSON without a crash; check roles and `aria-selected`.
+
+@@@ Leaderboard Under React Compiler
+--- code
+import { useState } from 'react';
+
+// previousScore is supplied by the parent (derived from data, not remembered in refs during render).
+type Player = { id: string; name: string; score: number; previousScore?: number; country: string };
+type Props = { players: Player[]; highlightCountry?: string };
+
+export function Leaderboard({ players, highlightCountry }: Props) {
+  const [showAll, setShowAll] = useState(false);
+
+  // Never mutate props: copy before sorting.
+  const ranked = [...players].sort((a, b) => b.score - a.score);
+
+  // Standard competition ranking: equal scores share a rank (1, 1, 3, ...).
+  const ranks: number[] = [];
+  ranked.forEach((p, i) => ranks.push(i > 0 && p.score === ranked[i - 1].score ? ranks[i - 1] : i + 1));
+
+  const count = showAll ? ranked.length : Math.min(10, ranked.length);
+
+  return (
+    <div>
+      <ol id="leaderboard-list">
+        {ranked.slice(0, count).map((p, i) => {
+          const delta = p.previousScore === undefined ? 0 : p.score - p.previousScore;
+          return (
+            <li key={p.id} className={p.country === highlightCountry ? 'hl' : undefined}>
+              {ranks[i]}. {p.name.trim()} {p.score} {delta > 0 && <span>▲{delta}</span>}
+            </li>
+          );
+        })}
+      </ol>
+      <button
+        type="button"
+        aria-expanded={showAll}
+        aria-controls="leaderboard-list"
+        onClick={() => setShowAll(s => !s)}
+      >
+        {showAll ? 'Top 10' : 'Show all'}
+      </button>
+    </div>
+  );
+}
+--- short
+import { useState } from 'react';
+
+type Player = { id: string; name: string; score: number; previousScore?: number; country: string };
+
+export function Leaderboard({ players, highlightCountry }: { players: Player[]; highlightCountry?: string }) {
+  const [showAll, setShowAll] = useState(false);
+  const ranked = [...players].sort((a, b) => b.score - a.score);
+  const ranks: number[] = [];
+  ranked.forEach((p, i) => ranks.push(i && p.score === ranked[i - 1].score ? ranks[i - 1] : i + 1));
+
+  return (
+    <div>
+      <ol id="lb">
+        {ranked.slice(0, showAll ? undefined : 10).map((p, i) => {
+          const d = p.score - (p.previousScore ?? p.score);
+          return (
+            <li key={p.id} className={p.country === highlightCountry ? 'hl' : undefined}>
+              {ranks[i]}. {p.name.trim()} {p.score} {d > 0 && <span>▲{d}</span>}
+            </li>
+          );
+        })}
+      </ol>
+      <button type="button" aria-expanded={showAll} aria-controls="lb" onClick={() => setShowAll(s => !s)}>
+        {showAll ? 'Top 10' : 'Show all'}
+      </button>
+    </div>
+  );
+}
+--- notes
+- [High] `players.sort()` mutates the parent-owned array — it reorders the shared prop in place · other widgets reorder unexpectedly and the React Compiler, which memoizes on reference, can return stale output · sort a copy (`[...players].sort` or `toSorted`).
+- [High] Refs read and written during render — `renders.current++` and `lastSeen.current[p.id] = p.score` are impure · StrictMode double render makes `delta` always 0, and the compiler may skip or reorder the work, so the "Rendered N times" label and deltas are wrong · remove the counter and derive the delta from data (for example a `previousScore` field supplied by the parent) or snapshot in state/an effect after commit.
+- [Medium] Player objects are mutated — `p.name = p.name.trim()` writes into props · side effects leak to other consumers and break compiler assumptions · trim at render (`p.name.trim()`) without assigning.
+- [Medium] Ties get distinct ranks — `i + 1` ignores equal scores · equal players are ranked 1 and 2 · compute rank from the previous row's score so ties share a rank.
+- [Low] Toggle quality — `setShowAll(!showAll)` can read stale state and the button gives no state to assistive tech · use `setShowAll(s => !s)` and `aria-expanded`/`aria-controls`.
+- Tests: freeze the `players` array (`Object.freeze`) and assert no throw and the same order afterwards; render under `StrictMode` and assert delta shown once; scores 90, 90, 80 render ranks 1, 1, 3; 12 players show 10 then all after toggling; names with spaces are not mutated on the source objects.
+
+@@@ Session and Theme Context
+--- code
+type User = { id: string; name: string } // the token never reaches client JavaScript
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+
+type SessionValue = { user: User | null; login: (email: string, password: string) => Promise<void> };
+type ThemeValue = { theme: 'light' | 'dark'; setTheme: (t: 'light' | 'dark') => void };
+type CartValue = { cartCount: number; setCartCount: (n: number) => void };
+
+// null default + throwing hooks: using a hook outside the provider fails loudly.
+const SessionContext = createContext<SessionValue | null>(null);
+const ThemeContext = createContext<ThemeValue | null>(null);
+const CartContext = createContext<CartValue | null>(null);
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [cartCount, setCartCount] = useState(0);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetch('/api/me', { signal: ctrl.signal, credentials: 'same-origin' })
+      .then(r => (r.ok ? (r.json() as Promise<User>) : null)) // 401/500 => signed out, never store an error body
+      .then(setUser)
+      .catch(() => {
+        if (!ctrl.signal.aborted) setUser(null);
+      });
+    return () => ctrl.abort();
+  }, []);
+
+  // Credentials go in a POST body over HTTPS; the server sets an httpOnly, Secure, SameSite session cookie.
+  const login = useCallback(async (email: string, password: string) => {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ email, password }),
+    });
+    if (!res.ok) throw new Error('Login failed');
+    setUser((await res.json()) as User);
+  }, []);
+
+  const session = useMemo(() => ({ user, login }), [user, login]);
+  const themeValue = useMemo(() => ({ theme, setTheme }), [theme]);
+  const cart = useMemo(() => ({ cartCount, setCartCount }), [cartCount]);
+
+  return (
+    <SessionContext.Provider value={session}>
+      <ThemeContext.Provider value={themeValue}>
+        <CartContext.Provider value={cart}>{children}</CartContext.Provider>
+      </ThemeContext.Provider>
+    </SessionContext.Provider>
+  );
+}
+
+function need<T>(value: T | null, name: string): T {
+  if (value === null) throw new Error(name + ' must be used inside <AppProvider>');
+  return value;
+}
+export const useSession = () => need(useContext(SessionContext), 'useSession');
+export const useTheme = () => need(useContext(ThemeContext), 'useTheme');
+export const useCart = () => need(useContext(CartContext), 'useCart');
+--- short
+type User = { id: string; name: string }
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+
+type Theme = 'light' | 'dark';
+const SessionContext = createContext<{ user: User | null; login: (email: string, password: string) => Promise<void> } | null>(null);
+const ThemeContext = createContext<{ theme: Theme; setTheme: (t: Theme) => void } | null>(null);
+const CartContext = createContext<{ cartCount: number; setCartCount: (n: number) => void } | null>(null);
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [theme, setTheme] = useState<Theme>('light');
+  const [cartCount, setCartCount] = useState(0);
+
+  useEffect(() => {
+    const c = new AbortController();
+    fetch('/api/me', { signal: c.signal })
+      .then(r => (r.ok ? r.json() : null))
+      .then(setUser)
+      .catch(() => { if (!c.signal.aborted) setUser(null); });
+    return () => c.abort();
+  }, []);
+
+  const login = useCallback(async (email: string, password: string) => {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    if (!res.ok) throw new Error('Login failed');
+    setUser(await res.json());
+  }, []);
+
+  const s = useMemo(() => ({ user, login }), [user, login]);
+  const t = useMemo(() => ({ theme, setTheme }), [theme]);
+  const c = useMemo(() => ({ cartCount, setCartCount }), [cartCount]);
+
+  return (
+    <SessionContext.Provider value={s}>
+      <ThemeContext.Provider value={t}>
+        <CartContext.Provider value={c}>{children}</CartContext.Provider>
+      </ThemeContext.Provider>
+    </SessionContext.Provider>
+  );
+}
+
+const need = <T,>(v: T | null, n: string): T => {
+  if (!v) throw new Error(n + ' must be used inside <AppProvider>');
+  return v;
+};
+export const useSession = () => need(useContext(SessionContext), 'useSession');
+export const useTheme = () => need(useContext(ThemeContext), 'useTheme');
+export const useCart = () => need(useContext(CartContext), 'useCart');
+--- notes
+- [Critical] Password sent in the URL — `fetch('/api/login?email=...&password=...')` · credentials land in server/proxy logs, browser history and Referer headers, and are unescaped · send a `POST` with a JSON body over HTTPS (and `encodeURIComponent` if any param stays in a URL).
+- [Critical] Token stored in `localStorage` — readable by any injected script · one XSS yields account takeover · let the server set an `httpOnly; Secure; SameSite` session cookie and never expose the token to JS (drop `token` from `User`).
+- [High] Error responses become the user — `/api/me` and login call `r.json()` without `r.ok`, so a 401 body is stored as `user` · signed-out visitors appear logged in, and failed requests give unhandled rejections · check `res.ok`, set `null` on failure, handle errors.
+- [High] One context with a fresh `value` object each render — every consumer re-renders when the cart count changes · theme/user-only components re-render needlessly · split session, theme and cart contexts and memoize each value (`useMemo`, `useCallback`).
+- [Medium] Untyped and silent context — `createContext<any>(null)` and `useApp` return `null` outside the provider · confusing `Cannot read properties of null` errors · type the contexts and have the hooks throw a clear error when the provider is missing.
+- Tests: mock `/api/me` returning 401/500 and assert `user` is `null`; assert login issues a `POST` with no credentials in the URL and nothing in `localStorage`; render counters show theme-only consumers do not re-render on `setCartCount`; calling a hook without the provider throws.
+
+@@@ Live Auction Room
+--- code
+declare const analytics: { track(event: string, data: Record<string, unknown>): void }
+
+import { useEffect, useState } from 'react';
+
+type Bid = { id: string; amount: number; at: number };
+
+export function AuctionRoom({ auctionId, userId }: { auctionId: string; userId: string }) {
+  const [bids, setBids] = useState<Bid[]>([]);
+  const [viewers, setViewers] = useState(0);
+
+  // Visit: analytics + viewer join on setup, viewer leave on cleanup. The work is scheduled on a
+  // zero-delay timer that cleanup cancels, so StrictMode's simulated mount/unmount/mount fires it once.
+  useEffect(() => {
+    const base = '/api/auctions/' + encodeURIComponent(auctionId) + '/viewers';
+    let joined = false;
+    const timer = setTimeout(() => {
+      joined = true;
+      analytics.track('auction_viewed', { auctionId, userId });
+      fetch(base, { method: 'POST' });
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      if (joined) fetch(base, { method: 'DELETE', keepalive: true }); // release the viewer slot
+    };
+  }, [auctionId, userId]);
+
+  // Live feed: closed on cleanup, so switching auctions or StrictMode never leaves a second socket behind.
+  useEffect(() => {
+    setBids([]);
+    setViewers(0);
+    const ws = new WebSocket('wss://bids.example.com/auctions/' + encodeURIComponent(auctionId));
+    ws.onmessage = e => {
+      let msg: any;
+      try {
+        msg = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      if (msg.type === 'bid') {
+        setBids(b => (b.some(x => x.id === msg.bid.id) ? b : [msg.bid, ...b])); // dedupe by id
+      }
+      if (msg.type === 'viewers') setViewers(msg.count);
+    };
+    return () => ws.close();
+  }, [auctionId]);
+
+  return (
+    <section>
+      <p>{viewers} watching</p>
+      <ol>
+        {bids.map(b => <li key={b.id}>${b.amount}</li>)}
+      </ol>
+    </section>
+  );
+}
+--- short
+declare const analytics: { track(event: string, data: Record<string, unknown>): void }
+
+import { useEffect, useState } from 'react';
+
+type Bid = { id: string; amount: number; at: number };
+
+export function AuctionRoom({ auctionId, userId }: { auctionId: string; userId: string }) {
+  const [bids, setBids] = useState<Bid[]>([]);
+  const [viewers, setViewers] = useState(0);
+
+  useEffect(() => {
+    const url = '/api/auctions/' + encodeURIComponent(auctionId) + '/viewers';
+    let joined = false;
+    const t = setTimeout(() => {
+      joined = true;
+      analytics.track('auction_viewed', { auctionId, userId });
+      fetch(url, { method: 'POST' });
+    }, 0);
+    return () => {
+      clearTimeout(t);
+      if (joined) fetch(url, { method: 'DELETE', keepalive: true });
+    };
+  }, [auctionId, userId]);
+
+  useEffect(() => {
+    setBids([]);
+    setViewers(0);
+    const ws = new WebSocket('wss://bids.example.com/auctions/' + encodeURIComponent(auctionId));
+    ws.onmessage = e => {
+      try {
+        const m = JSON.parse(e.data);
+        if (m.type === 'bid') setBids(b => (b.some(x => x.id === m.bid.id) ? b : [m.bid, ...b]));
+        if (m.type === 'viewers') setViewers(m.count);
+      } catch {}
+    };
+    return () => ws.close();
+  }, [auctionId]);
+
+  return (
+    <section>
+      <p>{viewers} watching</p>
+      <ol>{bids.map(b => <li key={b.id}>${b.amount}</li>)}</ol>
+    </section>
+  );
+}
+--- notes
+- [High] WebSocket never closed — the effect has no cleanup, so StrictMode opens two sockets (every bid appears twice) and switching auctions leaves the old socket pushing old bids into the new room · duplicated and cross-auction bids · `return () => ws.close()`, reset `bids`/`viewers` when `auctionId` changes (or `key={auctionId}`), and dedupe bids by id.
+- [High] `didInit` ref plus `[]` deps — it suppresses the StrictMode double run instead of fixing it and never re-runs when `auctionId` changes · later auctions get no analytics and no viewer join, and behaviour differs between dev and production · remove the ref and make the effect idempotent with `[auctionId, userId]` deps.
+- [High] Viewer join without leave — the POST has no matching cleanup · viewer counts only grow and ghost viewers remain · make join/leave symmetric (leave in cleanup with `keepalive`) or move presence into the socket server.
+- [Medium] Module-level `visitCount` — shared across component instances and SSR requests and never reset · wrong analytics numbers and cross-request leakage on the server · drop it; key analytics by auction/visit and dedupe server-side.
+- [Medium] Unguarded socket payloads — `JSON.parse` can throw and bids are not deduplicated · one bad frame breaks the handler · wrap in `try/catch` and dedupe by `id`.
+- Tests: mount under `StrictMode` and assert one analytics call, one POST and one socket; switch auction and assert the old socket closes, one DELETE is sent and bids reset; push a late message on the old socket and assert it is ignored; unmount and assert the viewer slot is released.
+
+@@@ Large Catalog Search Filtering
+--- code
+declare function fuzzyMatch(text: string, query: string): boolean
+
+import { memo, useDeferredValue, useMemo, useState } from 'react';
+
+type Product = { id: string; name: string; description: string };
+
+export function ProductSearch({ products }: { products: Product[] }) {
+  const [query, setQuery] = useState('');
+  // The input stays urgent; the expensive filter follows the deferred value and runs interruptibly.
+  const deferredQuery = useDeferredValue(query);
+  // Derived data, not state: it recomputes whenever products or the deferred query change.
+  const results = useMemo(
+    () => products.filter(p => fuzzyMatch(p.name + ' ' + p.description, deferredQuery)),
+    [products, deferredQuery],
+  );
+  const isStale = query !== deferredQuery;
+
+  return (
+    <>
+      <label>
+        Search products{' '}
+        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search products" />
+      </label>
+      <p aria-live="polite">{deferredQuery === query ? results.length + ' results' : ''}</p>
+      <div style={{ opacity: isStale ? 0.5 : 1, transition: 'opacity 0.2s' }}>
+        <ResultsList items={results} query={deferredQuery} />
+      </div>
+    </>
+  );
+}
+
+// memo + deferred props: rows are skipped while typing and only render when the deferred value settles.
+// For very long lists, also virtualize.
+const ResultsList = memo(function ResultsList({ items, query }: { items: Product[]; query: string }) {
+  return (
+    <ul>
+      {items.map(p => (
+        <li key={p.id}><Highlight text={p.name} term={query} /></li>
+      ))}
+    </ul>
+  );
+});
+--- short
+declare function fuzzyMatch(text: string, query: string): boolean
+
+import { memo, useDeferredValue, useMemo, useState } from 'react';
+
+type Product = { id: string; name: string; description: string };
+
+export function ProductSearch({ products }: { products: Product[] }) {
+  const [query, setQuery] = useState('');
+  const q = useDeferredValue(query);
+  const results = useMemo(() => products.filter(p => fuzzyMatch(p.name + ' ' + p.description, q)), [products, q]);
+
+  return (
+    <>
+      <label>
+        Search products{' '}
+        <input value={query} onChange={e => setQuery(e.target.value)} />
+      </label>
+      <p aria-live="polite">{q === query ? results.length + ' results' : ''}</p>
+      <div style={{ opacity: q === query ? 1 : 0.5 }}>
+        <ResultsList items={results} query={q} />
+      </div>
+    </>
+  );
+}
+
+const ResultsList = memo(function ResultsList({ items, query }: { items: Product[]; query: string }) {
+  return <ul>{items.map(p => <li key={p.id}><Highlight text={p.name} term={query} /></li>)}</ul>;
+});
+--- notes
+- [High] Filtering blocks typing — `products.filter(fuzzyMatch...)` over ~10k items runs synchronously inside `onChange`, so `startTransition` only defers the state update, not the work · keystrokes drop and INP is poor on low-end laptops · derive results during render from `useDeferredValue(query)` so React can interrupt the work.
+- [High] Results stored in state are stale — `useState(products)` is seeded once and the filter only runs on input events · when `products` changes the list shows old data · compute with `useMemo(..., [products, deferredQuery])` instead of copying derived data into state.
+- [Medium] Every row re-renders per keystroke — `ResultsList` is not memoized and receives the urgent `query` · the deferral buys nothing · wrap it in `memo` and pass the deferred query so it re-renders only when the deferred value settles.
+- [Medium] Double deferral — `useDeferredValue(results)` on top of `startTransition` is redundant and out of sync with the count · count and list disagree · defer only the query and derive `isStale = query !== deferredQuery` to dim the list.
+- [Medium] Accessibility — a `placeholder` is not a label, and the match count is not announced · screen reader users get no name or result feedback · add a `<label>` and put the count in an `aria-live="polite"` region.
+- [Low] 10k `<li>` elements are heavy to mount; consider virtualization.
+- Tests: type quickly with a slow `fuzzyMatch` and assert the input updates immediately and the list catches up dimmed; change `products` and assert results update; assert the live region announces the count; check the label via `getByLabelText`.
+
+@@@ Feature Flag Store Hooks
+--- code
+declare const socket: { on(event: 'flags', handler: (flags: Flags) => void): void }
+
+import { useSyncExternalStore } from 'react';
+
+type Flags = Record<string, boolean>;
+
+// Immutable snapshots: the object is replaced on every change, so identity changes only when data does.
+let flags: Flags = {};
+const listeners = new Set<() => void>();
+const serverFlags: Flags = {}; // SSR/hydration default: every flag is false
+
+function setFlags(next: Flags) {
+  flags = { ...flags, ...next };
+  listeners.forEach(l => l());
+}
+
+// Defined once at module level so its identity is stable and React does not resubscribe each render.
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+export function useFlag(name: string): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => flags[name] ?? false, // primitive snapshot: re-renders only when this flag changes
+    () => false,
+  );
+}
+
+export function useFlags(): Flags {
+  // same reference until setFlags runs, which avoids the infinite-loop "getSnapshot should be cached" error
+  return useSyncExternalStore(subscribe, () => flags, () => serverFlags);
+}
+
+socket.on('flags', (next: Flags) => setFlags(next));
+--- short
+declare const socket: { on(event: 'flags', handler: (flags: Flags) => void): void }
+
+import { useSyncExternalStore } from 'react';
+
+type Flags = Record<string, boolean>;
+
+let flags: Flags = {};
+const none: Flags = {};
+const listeners = new Set<() => void>();
+
+const subscribe = (cb: () => void) => {
+  listeners.add(cb);
+  return () => { listeners.delete(cb); };
+};
+
+export const useFlag = (name: string): boolean =>
+  useSyncExternalStore(subscribe, () => flags[name] ?? false, () => false);
+
+export const useFlags = (): Flags => useSyncExternalStore(subscribe, () => flags, () => none);
+
+socket.on('flags', next => {
+  flags = { ...flags, ...next };
+  listeners.forEach(l => l());
+});
+--- notes
+- [High] `useFlag` subscribes in an effect and never unsubscribes — the listener added in `useEffect` has no cleanup and captures a stale `name` (deps `[]`) · memory leak, `setState` after unmount, wrong flag after the prop changes · rewrite on `useSyncExternalStore` with `getSnapshot = () => store.flags[name] ?? false`.
+- [High] Tearing and missed updates — state copies the store at render time and subscribes later, so changes between render and effect are lost and concurrent renders can show different values · components disagree within one render · `useSyncExternalStore` guarantees a consistent snapshot.
+- [High] `useFlags` snapshot is a new object every call — `getSnapshot` returns `{ ...store.flags }`, so React sees a change on each read · infinite re-render loop and the "getSnapshot should be cached" error · return the same reference until the data changes.
+- [Medium] In-place mutation — `Object.assign(this.flags, next)` keeps the same object, so cached snapshots would never update · subscribers do not re-render when flags change · replace immutably: `flags = { ...flags, ...next }`.
+- [Medium] No `getServerSnapshot` — SSR throws, and hydration can mismatch · server-rendered pages break · pass `() => false` (and a stable empty object for the map) so flags default to false.
+- [Low] `subscribe` should be a stable module-level function so React does not resubscribe on every render; consider a selector to limit re-renders for `useFlags`.
+- Tests: change a flag and assert `useFlag`/`useFlags` consumers update; unmount and assert listener count returns to 0; change `name` prop and assert the new flag is read; render with `renderToString` and assert false defaults without hydration warnings; assert `useFlags` does not loop.
+
+@@@ Team Dashboard Loading
+--- code
+import type * as React from 'react'
+type Team = { id: string; name: string }
+type Member = { id: string; name: string }
+type TeamEvent = { id: string; summary: string }
+declare function PageSpinner(): React.ReactElement
+declare function MemberList(props: { members: Member[] }): React.ReactElement
+declare function EventList(props: { events: TeamEvent[] }): React.ReactElement
+
+import { Component, Suspense, use, type ReactNode } from 'react';
+
+const cache = new Map<string, Promise<any>>();
+function getData<T>(url: string): Promise<T> {
+  let p = cache.get(url);
+  if (!p) {
+    p = fetch(url).then(r => {
+      if (!r.ok) throw new Error(url + ' failed with ' + r.status);
+      return r.json();
+    });
+    cache.set(url, p);
+  }
+  return p;
+}
+
+// Call after a mutation so stale data is not served from the cache.
+export function invalidateTeam(teamId: string) {
+  const prefix = '/api/teams/' + encodeURIComponent(teamId);
+  for (const key of cache.keys()) if (key.startsWith(prefix)) cache.delete(key);
+}
+
+// Per-section error UI. Retry evicts the rejected promise so the next render refetches.
+class SectionBoundary extends Component<{ url: string; label: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  retry = () => {
+    cache.delete(this.props.url);
+    this.setState({ failed: false });
+  };
+  render() {
+    return this.state.failed ? (
+      <div role="alert">
+        <p>Could not load {this.props.label}.</p>
+        <button type="button" onClick={this.retry}>Retry</button>
+      </div>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
+export default function Dashboard({ teamId }: { teamId: string }) {
+  const base = '/api/teams/' + encodeURIComponent(teamId);
+  const teamUrl = base;
+  const membersUrl = base + '/members';
+  const activityUrl = base + '/activity?limit=50';
+  // Start all three requests in parallel right now; children read the same cached promises.
+  getData(teamUrl);
+  getData(membersUrl);
+  getData(activityUrl);
+
+  return (
+    <>
+      <SectionBoundary url={teamUrl} label="team">
+        <Suspense fallback={<PageSpinner />}>
+          <TeamHeader url={teamUrl} />
+        </Suspense>
+      </SectionBoundary>
+      <SectionBoundary url={membersUrl} label="members">
+        <Suspense fallback={<PageSpinner />}>
+          <Members url={membersUrl} />
+        </Suspense>
+      </SectionBoundary>
+      <SectionBoundary url={activityUrl} label="activity">
+        <Suspense fallback={<PageSpinner />}>
+          <ActivityFeed url={activityUrl} teamId={teamId} />
+        </Suspense>
+      </SectionBoundary>
+    </>
+  );
+}
+
+function TeamHeader({ url }: { url: string }) {
+  const team = use(getData<Team>(url));
+  return <h1>{team.name}</h1>;
+}
+
+function Members({ url }: { url: string }) {
+  const members = use(getData<Member[]>(url));
+  return <MemberList members={members} />;
+}
+
+function ActivityFeed({ url, teamId }: { url: string; teamId: string }) {
+  const events = use(getData<TeamEvent[]>(url));
+  return (
+    <>
+      <EventList events={events} />
+      <a href={'/teams/' + encodeURIComponent(teamId) + '/activity'}>Load more activity</a>
+    </>
+  );
+}
+--- short
+import type * as React from 'react'
+type Team = { id: string; name: string }
+type Member = { id: string; name: string }
+type TeamEvent = { id: string; summary: string }
+declare function PageSpinner(): React.ReactElement
+declare function MemberList(props: { members: Member[] }): React.ReactElement
+declare function EventList(props: { events: TeamEvent[] }): React.ReactElement
+
+import { Component, Suspense, use, type ReactNode } from 'react';
+
+const cache = new Map<string, Promise<any>>();
+const getData = <T,>(url: string): Promise<T> => {
+  if (!cache.has(url)) {
+    cache.set(url, fetch(url).then(r => {
+      if (!r.ok) throw new Error(url + ' ' + r.status);
+      return r.json();
+    }));
+  }
+  return cache.get(url)!;
+};
+
+export const invalidateTeam = (id: string) => {
+  for (const k of cache.keys()) if (k.startsWith('/api/teams/' + encodeURIComponent(id))) cache.delete(k);
+};
+
+class Boundary extends Component<{ url: string; label: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    return this.state.failed ? (
+      <div role="alert">
+        Could not load {this.props.label}.
+        <button type="button" onClick={() => { cache.delete(this.props.url); this.setState({ failed: false }); }}>Retry</button>
+      </div>
+    ) : this.props.children;
+  }
+}
+
+const Section = ({ url, label, children }: { url: string; label: string; children: ReactNode }) => (
+  <Boundary url={url} label={label}><Suspense fallback={<PageSpinner />}>{children}</Suspense></Boundary>
+);
+
+export default function Dashboard({ teamId }: { teamId: string }) {
+  const t = '/api/teams/' + encodeURIComponent(teamId), m = t + '/members', a = t + '/activity?limit=50';
+  [t, m, a].forEach(u => getData(u));
+  return (
+    <>
+      <Section url={t} label="team"><TeamHeader url={t} /></Section>
+      <Section url={m} label="members"><Members url={m} /></Section>
+      <Section url={a} label="activity"><ActivityFeed url={a} teamId={teamId} /></Section>
+    </>
+  );
+}
+
+const TeamHeader = ({ url }: { url: string }) => <h1>{use(getData<Team>(url)).name}</h1>;
+const Members = ({ url }: { url: string }) => <MemberList members={use(getData<Member[]>(url))} />;
+const ActivityFeed = ({ url, teamId }: { url: string; teamId: string }) => (
+  <>
+    <EventList events={use(getData<TeamEvent[]>(url))} />
+    <a href={'/teams/' + encodeURIComponent(teamId) + '/activity'}>Load more activity</a>
+  </>
+);
+--- notes
+- [High] Request waterfall — `TeamHeader` renders `Members`, which renders `ActivityFeed`, and each starts its fetch only after its parent resolves · three sequential round trips delay the page · start all three promises as soon as `Dashboard` renders (or in a loader/server component) and let sections read them.
+- [High] Single Suspense boundary — one fallback hides everything until the slowest request finishes · header and members cannot appear early · give each section its own `<Suspense>` so ready sections render as their data arrives.
+- [High] No per-section error handling and a poisoned cache — `r.ok` is never checked, rejected promises stay cached forever, and there is no error boundary · one failure breaks the page and retry is impossible · throw on `!r.ok`, wrap each section in an error boundary whose Retry evicts the cached promise (do not auto-evict on rejection, which can loop) and re-renders.
+- [Medium] Unbounded, never-invalidated global cache — entries live forever and survive mutations · stale data and memory growth · add `invalidate` after mutations, TTL/scoping, or use a data library.
+- [Medium] Over-fetching — `limit=1000` where the UI shows 50 · slow payloads and heavy rendering · request `limit=50` and add a "load more" link driven by a cursor.
+- Tests: assert three requests are issued at once (fake timers) and header/members render before a delayed activity response; reject the activity request and assert only that section shows Retry, then retry succeeds; assert the URL has `limit=50` and the link renders.
+
+@@@ Kanban Card Reordering
+--- code
+import type * as React from 'react'
+declare function CardPreview(props: { markdown: string }): React.ReactElement
+
+import { memo, useEffect, useRef, useState } from 'react';
+
+type Card = { id: string; title: string; body: string };
+type Props = { initial: Card[]; onReorder: (ids: string[]) => void };
+
+// Expensive preview: memoized so it only re-renders when its own markdown changes.
+const Preview = memo(CardPreview);
+
+export function KanbanColumn({ initial, onReorder }: Props) {
+  const [cards, setCards] = useState(initial);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  // Latest order, readable from event handlers that outlive a render (pointer up, key presses).
+  const cardsRef = useRef(cards);
+  const startOrder = useRef<Card[]>(cards);
+  const focusId = useRef<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  // Immutable update that always works from the latest order.
+  function update(fn: (cs: Card[]) => Card[]) {
+    const next = fn(cardsRef.current);
+    cardsRef.current = next;
+    setCards(next);
+  }
+
+  function move(id: string, to: number) {
+    update(cs => {
+      const from = cs.findIndex(c => c.id === id);
+      if (from < 0 || to < 0 || to >= cs.length || from === to) return cs;
+      const next = cs.slice();
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  }
+
+  function position(id: string) {
+    return cardsRef.current.findIndex(c => c.id === id);
+  }
+
+  function endDrag(e: React.PointerEvent<HTMLElement>, id: string, cancelled: boolean) {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    setDragId(null);
+    if (cancelled) {
+      update(() => startOrder.current); // pointercancel: restore, no reorder reported
+      return;
+    }
+    const n = cardsRef.current.length;
+    setAnnouncement(`Dropped at position ${position(id) + 1} of ${n}`);
+    onReorder(cardsRef.current.map(c => c.id)); // exactly once, with the final order
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLLIElement>, card: Card) {
+    if (e.target !== e.currentTarget || !e.altKey) return;
+    const dir = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    const from = position(card.id);
+    const to = from + dir;
+    if (to < 0 || to >= cardsRef.current.length) return;
+    focusId.current = card.id;
+    move(card.id, to);
+    setAnnouncement(`${card.title} moved to position ${to + 1} of ${cardsRef.current.length}`);
+    onReorder(cardsRef.current.map(c => c.id));
+  }
+
+  // Keep focus on the moved card after React reorders the DOM.
+  useEffect(() => {
+    if (!focusId.current) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(focusId.current)}"]`)?.focus();
+    focusId.current = null;
+  }, [cards]);
+
+  return (
+    <>
+      <ul ref={listRef}>
+        {cards.map(card => (
+          <li
+            key={card.id}
+            data-id={card.id}
+            tabIndex={0}
+            aria-label={card.title}
+            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+            className={dragId === card.id ? 'dragging' : undefined}
+            onKeyDown={e => onKeyDown(e, card)}
+          >
+            <span
+              aria-hidden="true"
+              style={{ touchAction: 'none', cursor: 'grab' }}
+              onPointerDown={e => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                startOrder.current = cardsRef.current;
+                setDragId(card.id);
+              }}
+              onPointerMove={e => {
+                if (dragId !== card.id) return;
+                // pointer capture keeps events on the handle, so find the card under the pointer
+                const over = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('li[data-id]');
+                if (over?.dataset.id && over.dataset.id !== card.id) move(card.id, position(over.dataset.id));
+              }}
+              onPointerUp={e => dragId === card.id && endDrag(e, card.id, false)}
+              onPointerCancel={e => dragId === card.id && endDrag(e, card.id, true)}
+            >
+              ⠿
+            </span>
+            <input
+              aria-label="Card title"
+              value={card.title}
+              onChange={e => {
+                const title = e.target.value;
+                update(cs => cs.map(c => (c.id === card.id ? { ...c, title } : c)));
+              }}
+            />
+            <Preview markdown={card.body} />
+          </li>
+        ))}
+      </ul>
+      <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
+    </>
+  );
+}
+--- short
+import type * as React from 'react'
+declare function CardPreview(props: { markdown: string }): React.ReactElement
+
+import { memo, useEffect, useRef, useState } from 'react';
+
+type Card = { id: string; title: string; body: string };
+
+const Preview = memo(CardPreview);
+
+export function KanbanColumn({ initial, onReorder }: { initial: Card[]; onReorder: (ids: string[]) => void }) {
+  const [cards, setCards] = useState(initial);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  const ref = useRef(cards), start = useRef(cards), focus = useRef<string | null>(null), list = useRef<HTMLUListElement>(null);
+
+  const update = (fn: (c: Card[]) => Card[]) => setCards((ref.current = fn(ref.current)));
+  const pos = (id: string) => ref.current.findIndex(c => c.id === id);
+  const move = (id: string, to: number) =>
+    update(cs => {
+      const from = cs.findIndex(c => c.id === id);
+      if (from < 0 || to < 0 || to >= cs.length || from === to) return cs;
+      const n = cs.slice();
+      n.splice(to, 0, n.splice(from, 1)[0]);
+      return n;
+    });
+  const ids = () => ref.current.map(c => c.id);
+
+  const end = (e: React.PointerEvent<HTMLElement>, id: string, cancel: boolean) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    setDragId(null);
+    if (cancel) return update(() => start.current);
+    setMsg(`Dropped at position ${pos(id) + 1} of ${ref.current.length}`);
+    onReorder(ids());
+  };
+
+  const key = (e: React.KeyboardEvent<HTMLLIElement>, c: Card) => {
+    const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+    const to = pos(c.id) + d;
+    if (e.target !== e.currentTarget || !e.altKey || !d || to < 0 || to >= ref.current.length) return;
+    e.preventDefault();
+    focus.current = c.id;
+    move(c.id, to);
+    setMsg(`${c.title} moved to position ${to + 1} of ${ref.current.length}`);
+    onReorder(ids());
+  };
+
+  useEffect(() => {
+    if (focus.current) list.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(focus.current)}"]`)?.focus();
+    focus.current = null;
+  }, [cards]);
+
+  return (
+    <>
+      <ul ref={list}>
+        {cards.map(c => (
+          <li
+            key={c.id}
+            data-id={c.id}
+            tabIndex={0}
+            aria-label={c.title}
+            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+            className={dragId === c.id ? 'dragging' : undefined}
+            onKeyDown={e => key(e, c)}
+          >
+            <span
+              aria-hidden="true"
+              style={{ touchAction: 'none', cursor: 'grab' }}
+              onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); start.current = ref.current; setDragId(c.id); }}
+              onPointerMove={e => {
+                if (dragId !== c.id) return;
+                const o = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('li[data-id]')?.dataset.id;
+                if (o && o !== c.id) move(c.id, pos(o));
+              }}
+              onPointerUp={e => dragId === c.id && end(e, c.id, false)}
+              onPointerCancel={e => dragId === c.id && end(e, c.id, true)}
+            >
+              ⠿
+            </span>
+            <input
+              aria-label="Card title"
+              value={c.title}
+              onChange={e => { const title = e.target.value; update(cs => cs.map(x => (x.id === c.id ? { ...x, title } : x))); }}
+            />
+            <Preview markdown={c.body} />
+          </li>
+        ))}
+      </ul>
+      <p role="status" aria-live="polite" className="sr-only">{msg}</p>
+    </>
+  );
+}
+--- notes
+- [High] Edited titles jump between cards — `key={i}` keeps uncontrolled `defaultValue` inputs (and `CardPreview` state) at their positions, so after a move the typed text stays in the old slot · edits attach to the wrong card · use `key={card.id}` and keep titles in state (controlled inputs) so they travel with the card.
+- [High] State is mutated and aliased — `cards.splice` edits the array held in state (the same array as the `initial` prop) and `setCards(cards)` passes the same reference · React may not re-render and the parent's data changes underneath it · copy the array (`slice`/`toSpliced`) and update immutably.
+- [High] Wrong or repeated `onReorder` — the `pointerup` handler closes over `cards` from `pointerdown`, so it reports the original order, and a new window listener is added on every press without `{ once: true }` or removal · the parent gets stale, duplicated calls · handle `pointerup` on the dragged element, read the latest order from a ref and report once.
+- [High] No keyboard alternative — dragging is pointer-only · keyboard and screen reader users cannot reorder · make cards focusable, support Alt+Arrow (or move buttons), keep focus on the moved card and announce "moved to position n of m" in an `aria-live` region.
+- [Medium] Drag handling is fragile — no pointer capture or `pointercancel` handling, and no `touch-action` · touch scrolls instead of dragging and a cancelled gesture leaves a half-dragged state · call `setPointerCapture`, set `touch-action: none` on the handle, restore the order on `pointercancel`.
+- [Medium] Heavy preview re-renders on every drag step — `CardPreview` runs for each card · dragging stutters · `memo(CardPreview)` with stable keys and props (consider `useDeferredValue`/`startTransition` for the heavy part while the drag indicator stays urgent).
+- Tests: type in card 1 then move it and assert the title stays on card 1; drag A below B and assert `onReorder` is called once with the final ids and the input array is untouched; fire `pointercancel` and assert no call and the original order; Alt+ArrowDown on a card and assert order, focus and live-region text; count `CardPreview` renders during a drag.

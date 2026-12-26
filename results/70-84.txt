@@ -1,0 +1,1420 @@
+@@@ Billing Period Close
+--- code
+type Db = { query(sql: string, params?: unknown[]): Promise<{ rows: any[] }>; release(): void }
+type Pool = { connect(): Promise<Db> }
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+class AdvisoryLock {
+  private released = false
+  constructor(private db: Db, private key: string) {}
+
+  // Session-level lock, waits at most timeoutMs instead of blocking forever.
+  static async acquire(db: Db, key: string, timeoutMs = 5000) {
+    const deadline = Date.now() + timeoutMs
+    while (true) {
+      const res = await db.query('SELECT pg_try_advisory_lock(hashtext($1)) AS ok', [key])
+      if (res.rows[0].ok) return new AdvisoryLock(db, key)
+      if (Date.now() >= deadline) throw new Error('Timed out waiting for billing lock: ' + key)
+      await sleep(100)
+    }
+  }
+
+  // Idempotent: safe to call more than once.
+  async [Symbol.asyncDispose]() {
+    if (this.released) return
+    this.released = true
+    await this.db.query('SELECT pg_advisory_unlock(hashtext($1))', [this.key])
+  }
+}
+
+export async function closeBillingPeriod(pool: Pool, accountId: string) {
+  const db = await pool.connect()
+  try {
+    // Disposed at the end of this block, i.e. BEFORE the finally releases the connection.
+    await using lock = await AdvisoryLock.acquire(db, 'billing:' + accountId)
+    await db.query('BEGIN')
+    try {
+      const usage = await db.query(
+        'SELECT COALESCE(sum(units), 0) AS units FROM usage WHERE account_id = $1', [accountId])
+      await db.query(
+        'INSERT INTO invoices (account_id, units) VALUES ($1, $2)', [accountId, usage.rows[0].units])
+      await db.query('COMMIT')
+    } catch (err) {
+      await db.query('ROLLBACK')
+      throw err
+    }
+  } finally {
+    db.release()
+  }
+}
+--- short
+type Db = { query(sql: string, params?: unknown[]): Promise<{ rows: any[] }>; release(): void }
+type Pool = { connect(): Promise<Db> }
+
+class AdvisoryLock {
+  done = false
+  constructor(private db: Db, private key: string) {}
+  static async acquire(db: Db, key: string) {
+    for (const end = Date.now() + 5000; ; await new Promise(r => setTimeout(r, 100))) {
+      const { rows } = await db.query('SELECT pg_try_advisory_lock(hashtext($1)) AS ok', [key])
+      if (rows[0].ok) return new AdvisoryLock(db, key)
+      if (Date.now() >= end) throw new Error('lock timeout')
+    }
+  }
+  async [Symbol.asyncDispose]() {
+    if (this.done) return
+    this.done = true
+    await this.db.query('SELECT pg_advisory_unlock(hashtext($1))', [this.key])
+  }
+}
+
+export async function closeBillingPeriod(pool: Pool, accountId: string) {
+  const db = await pool.connect()
+  try {
+    await using _ = await AdvisoryLock.acquire(db, 'billing:' + accountId)
+    await db.query('BEGIN')
+    try {
+      const { rows } = await db.query('SELECT COALESCE(sum(units), 0) AS units FROM usage WHERE account_id = $1', [accountId])
+      await db.query('INSERT INTO invoices (account_id, units) VALUES ($1, $2)', [accountId, rows[0].units])
+      await db.query('COMMIT')
+    } catch (e) {
+      await db.query('ROLLBACK')
+      throw e
+    }
+  } finally {
+    db.release()
+  }
+}
+--- notes
+- [Critical] Advisory unlock runs after `db.release()` — `using` disposes at function exit, after the connection went back to the pool, and `using` needs `Symbol.dispose` so this class with only `asyncDispose` throws a TypeError · the session lock leaks on a pooled connection (or is released on one another request owns), so closes either deadlock or run in parallel and double-bill · use `await using` inside a `try` whose `finally` calls `release()` so unlock happens first; make dispose idempotent.
+- [High] `catch` swallows the error and `release()` is not in `finally` — failures return success to the caller and leak connections · pool exhaustion and silent missed invoices · rethrow after `ROLLBACK` and release in `finally`.
+- [High] `pg_advisory_lock` waits forever — violates the 5 second limit and stalls workers · use `pg_try_advisory_lock` with a retry loop until a deadline (or `SET lock_timeout`) and throw on timeout.
+- [Medium] `sum(units)` is `NULL` when there is no usage — inserts a null instead of 0 · use `COALESCE(sum(units), 0)`.
+- [Low] Connection and lock could be modelled as one `AsyncDisposableStack` so cleanup order is guaranteed.
+- Tests: two concurrent closes for one account (second waits or times out at 5s, only one invoice); a failing INSERT rejects, rolls back, unlocks and releases once; account with no usage invoices 0; pool size 1 repeated failures never exhaust the pool.
+
+@@@ Payment Webhook Handler
+--- code
+type Cents = number & { readonly __brand: 'Cents' }
+type AccountId = string & { readonly __brand: 'AccountId' }
+
+interface PaymentEvent {
+  id: string
+  type: 'payment.succeeded' | 'payment.refunded'
+  accountId: AccountId
+  amount: Cents
+  currency: string
+}
+
+// Constant-time HMAC comparison over the exact raw request bytes.
+declare function verifySignature(rawBody: string, sig: string): boolean
+declare function accountCurrency(account: AccountId): Promise<string | null>
+// Inserts event id into a table with a UNIQUE constraint and applies the balance change
+// in the SAME DB transaction. Returns false if the event was already applied.
+declare function creditOnce(eventId: string, account: AccountId, delta: Cents): Promise<boolean>
+
+const HANDLED = new Set(['payment.succeeded', 'payment.refunded'])
+
+// Brands are only minted after validation.
+function toCents(v: unknown): Cents {
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw new Error('invalid amount')
+  return v as Cents
+}
+
+function toAccountId(v: unknown): AccountId {
+  if (typeof v !== 'string' || v === '') throw new Error('invalid accountId')
+  return v as AccountId
+}
+
+export async function handleWebhook(rawBody: string, signature: string) {
+  // Verify the raw body BEFORE parsing or trusting anything in it.
+  if (!verifySignature(rawBody, signature)) throw new Error('bad signature')
+
+  const body: unknown = JSON.parse(rawBody)
+  if (typeof body !== 'object' || body === null) throw new Error('invalid payload')
+  const raw = body as Record<string, unknown>
+
+  // Unknown event types are acknowledged and ignored.
+  if (typeof raw.type !== 'string' || !HANDLED.has(raw.type)) return
+
+  if (typeof raw.id !== 'string' || raw.id === '') throw new Error('invalid id')
+  if (typeof raw.currency !== 'string') throw new Error('invalid currency')
+  const event: PaymentEvent = {
+    id: raw.id,
+    type: raw.type as PaymentEvent['type'],
+    accountId: toAccountId(raw.accountId),
+    amount: toCents(raw.amount),
+    currency: raw.currency,
+  }
+
+  if ((await accountCurrency(event.accountId)) !== event.currency) {
+    throw new Error('currency mismatch')
+  }
+
+  const delta = (event.type === 'payment.succeeded' ? event.amount : -event.amount) as Cents
+  // Atomic and idempotent across instances and restarts; a failure rolls back so the retry reapplies it.
+  await creditOnce(event.id, event.accountId, delta)
+}
+--- short
+type Cents = number & { readonly __brand: 'Cents' }
+type AccountId = string & { readonly __brand: 'AccountId' }
+
+declare function verifySignature(rawBody: string, sig: string): boolean
+declare function accountCurrency(account: AccountId): Promise<string | null>
+declare function creditOnce(eventId: string, account: AccountId, delta: Cents): Promise<boolean>
+
+export async function handleWebhook(rawBody: string, signature: string) {
+  if (!verifySignature(rawBody, signature)) throw new Error('bad signature')
+  const e = JSON.parse(rawBody) as Record<string, unknown> | null
+  if (typeof e !== 'object' || e === null) throw new Error('invalid payload')
+  if (e.type !== 'payment.succeeded' && e.type !== 'payment.refunded') return
+  const { id, accountId, amount, currency } = e
+  if (typeof id !== 'string' || !id || typeof accountId !== 'string' || !accountId || typeof currency !== 'string' ||
+    typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0) throw new Error('invalid event')
+  if ((await accountCurrency(accountId as AccountId)) !== currency) throw new Error('currency mismatch')
+  await creditOnce(id, accountId as AccountId, (e.type === 'payment.succeeded' ? amount : -amount) as Cents)
+}
+--- notes
+- [Critical] Event is marked processed before `credit` succeeds, and the dedupe `Set` lives in memory — a failed credit is skipped on the provider retry, and a restart or second instance applies the event twice · lost or double-applied money · store the event id in a UNIQUE table and apply the balance change in the same transaction (`creditOnce`).
+- [Critical] Signature is checked on `JSON.stringify(event)` after parsing — re-serialization changes key order and spacing, so valid webhooks fail and the check is not over what the provider signed · verify HMAC on `rawBody` first, with a timing-safe comparison, before `JSON.parse`.
+- [High] Every type except `payment.succeeded` is treated as a refund — unrelated events debit accounts · acknowledge and ignore anything not in the handled set.
+- [High] `JSON.parse` returns `any`, so the `PaymentEvent` annotation and `as Cents` are unchecked — strings, floats or negative amounts reach `credit` · parse as `unknown`, validate (zod or hand-written) and mint brands only in validating constructors.
+- [High] Currency is never compared with the account currency · cross-currency amounts credited at face value · load the account currency and reject mismatches.
+- Tests: tampered body and re-ordered-key body; unknown type returns without side effects; amount `-5`, `1.5`, `"10"` rejected; same event sent twice (and from two instances) credits once; `credit` throwing then retry applies once.
+
+@@@ Search Timeout and Abort
+--- code
+export async function searchProducts(query, { signal } = {}) {
+  // Aborts the fetch itself after 5s; the timer is owned by the platform so nothing is left behind.
+  const timeout = AbortSignal.timeout(5000)
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
+
+  const res = await fetch('/api/search?' + new URLSearchParams({ q: query }), { signal: combined })
+  if (!res.ok) throw new Error('Search failed with status ' + res.status)
+  return res.json()
+}
+
+let current
+export function onSearchInput(text, render, showError) {
+  current?.abort()
+  current = new AbortController()
+  searchProducts(text, { signal: current.signal })
+    .then(render)
+    .catch(err => {
+      // User cancellation (AbortError) is silent; TimeoutError and real failures are shown.
+      if (err.name === 'AbortError') return
+      showError(err)
+    })
+}
+--- short
+export async function searchProducts(query, { signal } = {}) {
+  const t = AbortSignal.timeout(5000)
+  const res = await fetch('/api/search?' + new URLSearchParams({ q: query }), { signal: signal ? AbortSignal.any([signal, t]) : t })
+  if (!res.ok) throw new Error('Search failed: ' + res.status)
+  return res.json()
+}
+
+let current
+export function onSearchInput(text, render, showError) {
+  current?.abort()
+  current = new AbortController()
+  searchProducts(text, { signal: current.signal })
+    .then(render)
+    .catch(err => err.name !== 'AbortError' && showError(err))
+}
+--- notes
+- [High] Timeout does not cancel the request — `Promise.race` only rejects the wrapper; the controller is never aborted so the fetch keeps running · wasted bandwidth and a late response after the user saw an error · derive one signal with `AbortSignal.any([signal, AbortSignal.timeout(5000)])` and pass it to `fetch`.
+- [High] Timer is never cleared and the losing promise is never handled — each search leaves a pending `setTimeout`, and when fetch wins the timeout rejection becomes an unhandled rejection · leaks and noisy or crashing error handlers · let `AbortSignal.timeout` own the timer and drop the race.
+- [Medium] Caller abort listener is added without `once` or removal and an already-aborted signal is ignored · listener accumulation and requests started after cancellation · `AbortSignal.any` handles both; on older browsers fall back to a manual controller with `{ once: true }` plus cleanup in `finally`.
+- [High] Query is concatenated into the URL — `&`, `+`, `#` corrupt or truncate the search · wrong results · use `URLSearchParams` or `encodeURIComponent`.
+- [Medium] `res.ok` is not checked — 4xx/5xx JSON bodies are rendered as results · throw on non-2xx.
+- [Low] Timeout and cancel are indistinguishable by name only if a reason is lost · rely on `TimeoutError` versus `AbortError` (`err.name` or `signal.reason`).
+- Tests: fake timers advance 5000ms and assert fetch signal aborted with `TimeoutError`; abort mid-flight shows no error; query `a&b+c#d` reaches the server intact; 500 response shows error; no pending timers after success.
+
+@@@ Batched User Loader
+--- code
+export function createUserLoader(fetchUsers) {
+  let queue = []
+
+  async function flush() {
+    // Take ownership of this batch; loads arriving while we await start a fresh queue and timer.
+    const batch = queue
+    queue = []
+    const ids = [...new Set(batch.map(q => q.id))]
+    try {
+      const chunks = []
+      for (let i = 0; i < ids.length; i += 100) chunks.push(ids.slice(i, i + 100))
+      const results = await Promise.all(chunks.map(chunk => fetchUsers(chunk)))
+      // The API returns users in any order and omits missing ones, so match by id.
+      const byId = new Map()
+      for (const user of results.flat()) byId.set(user.id, user)
+      for (const q of batch) q.resolve(byId.get(q.id) ?? null)
+    } catch (err) {
+      for (const q of batch) q.reject(err)
+    }
+  }
+
+  return function load(id) {
+    const { promise, resolve, reject } = Promise.withResolvers()
+    queue.push({ id, resolve, reject })
+    // The first load of the turn schedules one flush after the current synchronous work.
+    if (queue.length === 1) queueMicrotask(flush)
+    return promise
+  }
+}
+--- short
+export function createUserLoader(fetchUsers) {
+  let queue = []
+
+  async function flush() {
+    const batch = queue
+    queue = []
+    const ids = [...new Set(batch.map(q => q.id))]
+    try {
+      const parts = []
+      for (let i = 0; i < ids.length; i += 100) parts.push(fetchUsers(ids.slice(i, i + 100)))
+      const byId = new Map((await Promise.all(parts)).flat().map(u => [u.id, u]))
+      batch.forEach(q => q.resolve(byId.get(q.id) ?? null))
+    } catch (err) {
+      batch.forEach(q => q.reject(err))
+    }
+  }
+
+  return id => {
+    const { promise, resolve, reject } = Promise.withResolvers()
+    if (queue.push({ id, resolve, reject }) === 1) queueMicrotask(flush)
+    return promise
+  }
+}
+--- notes
+- [Critical] Results are matched by array index — the API reorders and omits users, so a caller can receive another user's record · wrong data and a privacy leak · build a `Map` by `user.id` and resolve `byId.get(id) ?? null`.
+- [High] Loads made while `fetchUsers` is awaited are pushed to the same array, never start a timer, then `queue = []` wipes them — their promises never settle · hung UI and leaked closures · swap the queue into a local `batch` before awaiting so the next load schedules a new flush.
+- [High] A rejected `fetchUsers` inside the async timer callback is an unhandled rejection and leaves every promise pending · requests hang · wrap in `try/catch` and reject every entry in the batch.
+- [Medium] Duplicate ids are sent and there is no 100-id limit · API rejects oversized batches and wastes work · dedupe with a `Set` and chunk into slices of 100.
+- [Low] `setTimeout(0)` delays by a macrotask; `queueMicrotask` batches the same synchronous turn with less latency (timers still fine if you want to batch across promise ticks).
+- Tests: load(1), load(2) in one tick calls `fetchUsers` once; API returns reversed order and omits id 3 so load(3) is `null`; 250 ids produce 3 calls of at most 100; a load issued during an in-flight batch still resolves; fetch failure rejects all callers.
+
+@@@ Preferences Deep Merge
+--- code
+// Auth middleware populates req.user.id. Preferences are JSON objects.
+import { app } from './server.js'
+import { db } from './preferences.js' // getPreferences(userId), savePreferences(userId, prefs)
+
+const DEFAULTS = {
+  theme: 'light',
+  locale: 'en-US',
+  notifications: { email: true, sms: false, quietHours: [22, 7] },
+}
+
+const isPlainObject = v => typeof v === 'object' && v !== null && !Array.isArray(v)
+const onlyKeys = (obj, keys) => Object.keys(obj).every(k => keys.includes(k))
+const isHour = n => Number.isInteger(n) && n >= 0 && n <= 23
+
+// Strict allowlist: unknown keys (including __proto__ / constructor) and wrong types are rejected.
+function isValidPatch(p) {
+  if (!isPlainObject(p) || !onlyKeys(p, ['theme', 'locale', 'notifications'])) return false
+  if (Object.hasOwn(p, 'theme') && typeof p.theme !== 'string') return false
+  if (Object.hasOwn(p, 'locale') && typeof p.locale !== 'string') return false
+  if (Object.hasOwn(p, 'notifications')) {
+    const n = p.notifications
+    if (!isPlainObject(n) || !onlyKeys(n, ['email', 'sms', 'quietHours'])) return false
+    if (Object.hasOwn(n, 'email') && typeof n.email !== 'boolean') return false
+    if (Object.hasOwn(n, 'sms') && typeof n.sms !== 'boolean') return false
+    if (Object.hasOwn(n, 'quietHours') &&
+        !(Array.isArray(n.quietHours) && n.quietHours.length === 2 && n.quietHours.every(isHour))) return false
+  }
+  return true
+}
+
+export function mergePreferences(base, patch) {
+  return {
+    ...base,
+    ...patch,
+    notifications: { ...base.notifications, ...patch.notifications }, // arrays are replaced, not merged
+  }
+}
+
+app.patch('/api/preferences', async (req, res) => {
+  if (!isValidPatch(req.body)) return res.status(400).json({ error: 'Invalid preferences patch' })
+  const current = await db.getPreferences(req.user.id)
+  // Fresh copy so defaults and other users' objects are never shared or mutated.
+  const merged = mergePreferences(structuredClone(current ?? DEFAULTS), structuredClone(req.body))
+  await db.savePreferences(req.user.id, merged)
+  res.json(merged)
+})
+--- short
+import { app } from './server.js'
+import { db } from './preferences.js'
+
+const DEFAULTS = {
+  theme: 'light',
+  locale: 'en-US',
+  notifications: { email: true, sms: false, quietHours: [22, 7] },
+}
+
+const obj = v => typeof v === 'object' && v !== null && !Array.isArray(v)
+const only = (o, keys) => Object.keys(o).every(k => keys.includes(k))
+const has = (o, k) => Object.hasOwn(o, k)
+const hour = n => Number.isInteger(n) && n >= 0 && n <= 23
+
+function valid(p) {
+  if (!obj(p) || !only(p, ['theme', 'locale', 'notifications'])) return false
+  if ((has(p, 'theme') && typeof p.theme !== 'string') || (has(p, 'locale') && typeof p.locale !== 'string')) return false
+  const n = p.notifications
+  if (!has(p, 'notifications')) return true
+  return obj(n) && only(n, ['email', 'sms', 'quietHours']) &&
+    (!has(n, 'email') || typeof n.email === 'boolean') && (!has(n, 'sms') || typeof n.sms === 'boolean') &&
+    (!has(n, 'quietHours') || (Array.isArray(n.quietHours) && n.quietHours.length === 2 && n.quietHours.every(hour)))
+}
+
+app.patch('/api/preferences', async (req, res) => {
+  if (!valid(req.body)) return res.status(400).json({ error: 'Invalid preferences patch' })
+  const base = structuredClone((await db.getPreferences(req.user.id)) ?? DEFAULTS)
+  const merged = { ...base, ...req.body, notifications: { ...base.notifications, ...req.body.notifications } }
+  await db.savePreferences(req.user.id, merged)
+  res.json(merged)
+})
+--- notes
+- [Critical] Prototype pollution in `deepMerge` — `JSON.parse` makes `__proto__` an own key, `for...in` walks into it and writes onto `Object.prototype` (also `constructor.prototype`) · every object in the process is polluted, enabling privilege escalation (`isAdmin`-style checks) or DoS · never recurse over arbitrary keys: validate against an allowlist and reject `__proto__`, `constructor`, `prototype`.
+- [High] No allowlist or type check — any key (`role`, huge blobs) is stored and values can have the wrong type · stored garbage and authorization bugs · accept only `theme`, `locale`, `notifications` with documented types and return 400 otherwise.
+- [High] `current ?? DEFAULTS` is mutated for a first-time user — the shared `DEFAULTS` object (and its nested objects) now holds that user's settings, leaking to every later new user · cross-user data leak · `structuredClone` the defaults and the patch before merging.
+- [Medium] Arrays are merged by index (`quietHours` partially overwritten) instead of replaced · inconsistent schedules · replace arrays wholesale.
+- Tests: body `{"__proto__":{"polluted":true}}` returns 400 and `({}).polluted` stays undefined; `{"role":"admin"}` returns 400; two first-time users patching in turn never see each other's values and `DEFAULTS` is unchanged; `quietHours: [1, 2]` replaces `[22, 7]`.
+
+@@@ Monthly Billing Schedule
+--- code
+type Plan = { anchorDay: number; timeZone: string }
+type PlainDate = { year: number; month: number; day: number } // month is 1-12
+
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate()
+}
+
+function validatePlan(plan: Plan) {
+  if (!Number.isInteger(plan.anchorDay) || plan.anchorDay < 1 || plan.anchorDay > 31) {
+    throw new RangeError('anchorDay must be 1-31')
+  }
+  new Intl.DateTimeFormat('en-US', { timeZone: plan.timeZone }) // throws RangeError on an unknown zone
+}
+
+// Parses YYYY-MM-DD as a plain calendar date (no time zone, no Date month shift).
+export function parseStartDate(input: string): PlainDate {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input)
+  if (!m) throw new RangeError('Invalid date: ' + input)
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
+    throw new RangeError('Invalid date: ' + input)
+  }
+  return { year, month, day }
+}
+
+function addMonths(d: PlainDate, n: number): { year: number; month: number } {
+  const index = d.year * 12 + (d.month - 1) + n
+  return { year: Math.floor(index / 12), month: (index % 12) + 1 }
+}
+
+// Billing date in the month after `from`: anchorDay, clamped to the last day of that month.
+export function nextBillingDate(plan: Plan, from: PlainDate): PlainDate {
+  validatePlan(plan)
+  const { year, month } = addMonths(from, 1)
+  return { year, month, day: Math.min(plan.anchorDay, daysInMonth(year, month)) }
+}
+
+function offsetMs(utcMs: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }).formatToParts(new Date(utcMs))
+  const v = (t: string) => Number(parts.find(p => p.type === t)!.value)
+  const asUtc = Date.UTC(v('year'), v('month') - 1, v('day'), v('hour'), v('minute'), v('second'))
+  return asUtc - Math.floor(utcMs / 1000) * 1000
+}
+
+// The instant of 09:00 local time on that date in the plan's zone (handles DST by re-checking the offset).
+export function billingInstant(plan: Plan, date: PlainDate): Date {
+  const wall = Date.UTC(date.year, date.month - 1, date.day, 9)
+  let utc = wall - offsetMs(wall, plan.timeZone)
+  utc = wall - offsetMs(utc, plan.timeZone)
+  return new Date(utc)
+}
+
+const pad = (n: number, w = 2) => String(n).padStart(w, '0')
+const format = (d: PlainDate) => `${pad(d.year, 4)}-${pad(d.month)}-${pad(d.day)}`
+
+// Customer-local YYYY-MM-DD dates. Each date is computed from the start month, so a clamped
+// February date does not drag later months off the anchor day.
+export function billingSchedule(plan: Plan, start: PlainDate, count: number): string[] {
+  validatePlan(plan)
+  const dates: string[] = []
+  for (let i = 1; i <= count; i++) {
+    const { year, month } = addMonths(start, i)
+    dates.push(format({ year, month, day: Math.min(plan.anchorDay, daysInMonth(year, month)) }))
+  }
+  return dates
+}
+--- short
+type Plan = { anchorDay: number; timeZone: string }
+type PlainDate = { year: number; month: number; day: number }
+
+const dim = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate()
+const pad = (n: number, w = 2) => String(n).padStart(w, '0')
+
+function check(p: Plan) {
+  if (!Number.isInteger(p.anchorDay) || p.anchorDay < 1 || p.anchorDay > 31) throw new RangeError('anchorDay must be 1-31')
+  new Intl.DateTimeFormat('en-US', { timeZone: p.timeZone })
+}
+
+export function parseStartDate(s: string): PlainDate {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  const [year, month, day] = m ? m.slice(1).map(Number) : [0, 0, 0]
+  if (!m || month < 1 || month > 12 || day < 1 || day > dim(year, month)) throw new RangeError('Invalid date: ' + s)
+  return { year, month, day }
+}
+
+function at(p: Plan, d: PlainDate, i: number): PlainDate {
+  const k = d.year * 12 + d.month - 1 + i
+  const year = Math.floor(k / 12), month = (k % 12) + 1
+  return { year, month, day: Math.min(p.anchorDay, dim(year, month)) }
+}
+
+export function nextBillingDate(p: Plan, from: PlainDate): PlainDate {
+  check(p)
+  return at(p, from, 1)
+}
+
+const off = (ms: number, timeZone: string) => {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(ms)
+  const v = (t: string) => Number(parts.find(x => x.type === t)!.value)
+  return Date.UTC(v('year'), v('month') - 1, v('day'), v('hour'), v('minute'), v('second')) - Math.floor(ms / 1000) * 1000
+}
+
+export function billingInstant(p: Plan, d: PlainDate): Date {
+  const w = Date.UTC(d.year, d.month - 1, d.day, 9)
+  return new Date(w - off(w - off(w, p.timeZone), p.timeZone))
+}
+
+export function billingSchedule(p: Plan, start: PlainDate, count: number): string[] {
+  check(p)
+  return Array.from({ length: count }, (_, i) => {
+    const d = at(p, start, i + 1)
+    return `${pad(d.year, 4)}-${pad(d.month)}-${pad(d.day)}`
+  })
+}
+--- notes
+- [High] `new Date(y, m, d)` treats the month as 0-based — every parsed start date is one month late · whole schedule shifted · parse `YYYY-MM-DD` into a plain calendar date (`Temporal.PlainDate` where available, or `{year, month, day}`), with validation of format and ranges.
+- [High] `setMonth` then `setDate(anchorDay)` overflows — Jan 31 becomes Mar 3 and skips February, and `setDate(31)` in a 30-day month rolls into next month · missed or double bills · clamp with `min(anchorDay, daysInMonth)`, computing each date from the start month (not from the previous clamped date) so March returns to the anchor day (`Temporal` `overflow: 'constrain'`).
+- [High] `setHours(9)` uses the server zone and `toISOString().slice(0, 10)` is the UTC date — bills fire at the wrong hour and the listed date can differ from the customer-local date · compute 09:00 in `plan.timeZone` (`Temporal.ZonedDateTime`, or `Intl` offset math / `date-fns-tz` while Temporal support varies) and emit local calendar dates.
+- [Medium] Inputs are unvalidated (`anchorDay` 0 or 40, bad zone, `2025-02-30`) · garbage dates silently produced · throw `RangeError`.
+- Tests: Jan 31 anchor gives Feb 28/29 then Mar 31; leap year Feb 29; start `2025-01-15` yields first entry `2025-02-15`; DST transition days (America/New_York March and November) still 09:00 local; zone far from UTC (Pacific/Auckland) keeps the local date.
+
+@@@ Invoice Export Pagination
+--- code
+const csvField = v => {
+  const s = String(v)
+  return /[",\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s
+}
+
+// Date-only values ("2025-03-01") are calendar days in local time, not UTC midnight.
+const dueTime = d => new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? d + 'T00:00:00' : d).getTime()
+
+export async function* listInvoices(api, customerId) {
+  const session = await api.openExport(customerId)
+  try {
+    let cursor
+    do {
+      // The server cursor is stable while invoices are being created.
+      const res = await session.fetchPage({ cursor })
+      yield* res.items
+      cursor = res.nextCursor
+    } while (cursor)
+  } finally {
+    // Runs on normal end, early return from a consumer and thrown errors: closed exactly once.
+    await session.close()
+  }
+}
+
+export async function firstOverdue(api, customerId, n) {
+  const found = []
+  if (n <= 0) return found
+  const now = Date.now()
+  for await (const inv of listInvoices(api, customerId)) {
+    if (inv.status === 'open' && dueTime(inv.dueDate) < now) found.push(inv)
+    if (found.length >= n) break
+  }
+  return found
+}
+
+export async function exportCsv(api, customerIds, concurrency = 3) {
+  const perCustomer = new Array(customerIds.length)
+  let next = 0
+
+  async function worker() {
+    while (next < customerIds.length) {
+      const index = next++
+      const id = customerIds[index]
+      const rows = []
+      for await (const inv of listInvoices(api, id)) {
+        rows.push([id, inv.number, inv.totalCents].map(csvField).join(','))
+      }
+      perCustomer[index] = rows
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, customerIds.length) }, worker))
+  return perCustomer.flat().join('\n')
+}
+--- short
+const q = v => (/[",\r\n]/.test(v = String(v)) ? '"' + v.replaceAll('"', '""') + '"' : v)
+const due = d => new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? d + 'T00:00:00' : d).getTime()
+
+export async function* listInvoices(api, customerId) {
+  const session = await api.openExport(customerId)
+  try {
+    let cursor
+    do {
+      const res = await session.fetchPage({ cursor })
+      yield* res.items
+      cursor = res.nextCursor
+    } while (cursor)
+  } finally {
+    await session.close()
+  }
+}
+
+export async function firstOverdue(api, customerId, n) {
+  const found = []
+  const now = Date.now()
+  if (n <= 0) return found
+  for await (const inv of listInvoices(api, customerId)) {
+    if (inv.status === 'open' && due(inv.dueDate) < now) found.push(inv)
+    if (found.length >= n) break
+  }
+  return found
+}
+
+export async function exportCsv(api, ids) {
+  const out = []
+  let next = 0
+  const worker = async () => {
+    for (let i; (i = next++) < ids.length; ) {
+      out[i] = []
+      for await (const inv of listInvoices(api, ids[i])) out[i].push([ids[i], inv.number, inv.totalCents].map(q).join(','))
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, ids.length) }, worker))
+  return out.flat().join('\n')
+}
+--- notes
+- [High] `session.close()` sits after the loop — an early `return` in `firstOverdue` (which calls the generator's `return`) or any thrown error skips it · export sessions leak and eventually exhaust the export service · wrap the paging loop in `try/finally` so close runs exactly once.
+- [High] `forEach(async ...)` is not awaited — `exportCsv` returns an empty string before any page is fetched, and errors become unhandled rejections · use a worker pool with `Promise.all` and cap concurrency at 3 (also protects the export service from resource exhaustion).
+- [High] Page-number pagination skips or duplicates invoices when rows are inserted mid-export · wrong totals and CSVs · pass the server `nextCursor` and stop when it is absent.
+- [Medium] `n === 0` still returns every match because the length check happens after the push · wrong result and wasted export · return `[]` before iterating and stop with `>=`.
+- [Medium] CSV fields are joined without escaping — commas, quotes or newlines corrupt rows (and `=`-leading values can trigger spreadsheet formulas) · quote and double the quotes.
+- [Low] Date-only `dueDate` parses as UTC midnight · off-by-one overdue flag near day boundaries · parse as a local calendar date and read `now` once.
+- Tests: consumer breaks after first item and `close` is called once; `fetchPage` throws and close still runs; inserts between pages do not duplicate rows; `n = 0` returns `[]`; 7 customers never run more than 3 sessions at once; field with a comma and a quote round-trips.
+
+@@@ Revenue Widget
+--- code
+const formatters = new Map()
+
+// Bounded by (locale, currency) combinations, so this cache is acceptable.
+function formatter(locale, currency) {
+  const key = locale + '|' + currency
+  if (!formatters.has(key)) {
+    formatters.set(key, new Intl.NumberFormat(locale, { style: 'currency', currency }))
+  }
+  return formatters.get(key)
+}
+
+export class RevenueWidget {
+  constructor(el, store) {
+    this.el = el
+    this.store = store
+    this.rows = []
+    this.frame = 0
+    this.destroyed = false
+    this.abort = new AbortController()
+
+    // Removed through the signal in destroy(); render is coalesced to one per animation frame.
+    window.addEventListener('resize', () => this.schedule(), { signal: this.abort.signal })
+    // Assumes store.subscribe returns an unsubscribe function.
+    this.unsubscribe = store.subscribe(rows => {
+      this.rows = rows
+      this.schedule()
+    })
+    this.timer = setInterval(() => store.refresh(), 30000)
+  }
+
+  schedule() {
+    if (this.destroyed || this.frame) return
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0
+      this.render()
+    })
+  }
+
+  render() {
+    const fmt = formatter(navigator.language, this.store.currency)
+    // Currencies have different minor units (JPY 0, KWD 3), so divide by the formatter's digits.
+    const divisor = 10 ** fmt.resolvedOptions().maximumFractionDigits
+    const items = this.rows.map(r => {
+      const li = document.createElement('li')
+      li.textContent = r.name + ': ' + fmt.format(r.cents / divisor) // textContent: names are user data
+      return li
+    })
+    this.el.replaceChildren(...items)
+  }
+
+  destroy() {
+    if (this.destroyed) return
+    this.destroyed = true
+    this.abort.abort()
+    this.unsubscribe?.()
+    clearInterval(this.timer)
+    cancelAnimationFrame(this.frame)
+    this.rows = []
+    this.el.remove()
+  }
+}
+--- short
+const formatters = new Map()
+const formatter = (locale, currency) => {
+  const key = locale + '|' + currency
+  if (!formatters.has(key)) formatters.set(key, new Intl.NumberFormat(locale, { style: 'currency', currency }))
+  return formatters.get(key)
+}
+
+export class RevenueWidget {
+  rows = []
+  frame = 0
+  abort = new AbortController()
+
+  constructor(el, store) {
+    this.el = el
+    this.store = store
+    window.addEventListener('resize', () => this.schedule(), { signal: this.abort.signal })
+    this.unsubscribe = store.subscribe(rows => {
+      this.rows = rows
+      this.schedule()
+    })
+    this.timer = setInterval(() => store.refresh(), 30000)
+  }
+
+  schedule() {
+    if (this.abort.signal.aborted || this.frame) return
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0
+      this.render()
+    })
+  }
+
+  render() {
+    const fmt = formatter(navigator.language, this.store.currency)
+    const div = 10 ** fmt.resolvedOptions().maximumFractionDigits
+    this.el.replaceChildren(...this.rows.map(r => Object.assign(document.createElement('li'), {
+      textContent: r.name + ': ' + fmt.format(r.cents / div),
+    })))
+  }
+
+  destroy() {
+    this.abort.abort()
+    this.unsubscribe?.()
+    clearInterval(this.timer)
+    cancelAnimationFrame(this.frame)
+    this.rows = []
+    this.el.remove()
+  }
+}
+--- notes
+- [High] Anonymous `resize` listener is never removed — `window` keeps the closure, so every destroyed widget, its element and rows stay alive and keep rendering · leak grows with each dashboard · register with `{ signal }` from an `AbortController` and abort in `destroy`.
+- [High] `store.subscribe` result is discarded — the store retains the callback, the widget and the detached element, and can call `render` after destroy · keep the unsubscribe function and call it in `destroy`; guard against late renders.
+- [High] Stored XSS — `r.name` is customer-entered and concatenated into `innerHTML` · script execution in other users' dashboards · build nodes with `createElement` and `textContent`.
+- [Medium] Module-level `widgetData` Map keyed by element holds detached DOM and rows forever · memory growth in a long session · keep data on the instance (or a `WeakMap`).
+- [Medium] `resize` renders synchronously on every event · layout thrash · coalesce with `requestAnimationFrame` and cancel it on destroy.
+- [Low] `cents / 100` is wrong for currencies with other minor units; the `Intl.NumberFormat` cache is bounded and fine.
+- Tests: create and destroy 1000 widgets, take heap snapshots and assert no retained widgets or detached `<ul>`; after destroy, a store emit, a resize and a timer tick do nothing; name `<img onerror=...>` renders as text; 10 resize events in one frame render once.
+
+@@@ Localized Plurals and Names
+--- code
+const messages = {
+  en: {
+    cartItems: { one: '{count} item', other: '{count} items' },
+    greeting: 'Hi {name}',
+  },
+  pl: {
+    cartItems: { one: '{count} produkt', few: '{count} produkty', many: '{count} produktów', other: '{count} produktu' },
+    greeting: 'Cześć {name}',
+  },
+} as const
+
+type Locale = keyof typeof messages
+
+// en-GB -> en, unknown or malformed -> en; never throws.
+function resolveLocale(locale: string): Locale {
+  let tag: string
+  try {
+    tag = Intl.getCanonicalLocales(locale)[0] ?? 'en'
+  } catch {
+    return 'en'
+  }
+  const base = tag.split('-')[0]
+  return Object.hasOwn(messages, base) ? (base as Locale) : 'en'
+}
+
+export function cartLabel(locale: string, count: number): string {
+  const lang = resolveLocale(locale)
+  const forms: Partial<Record<string, string>> = messages[lang].cartItems
+  const category = new Intl.PluralRules(lang).select(count)
+  const template = forms[category] ?? forms.other!
+  const shown = new Intl.NumberFormat(lang).format(count)
+  return template.replace('{count}', () => shown)
+}
+
+export function greet(locale: string, name: string): string {
+  // Replacer function: "$&" or "$1" in the name are inserted literally.
+  return messages[resolveLocale(locale)].greeting.replace('{name}', () => name)
+}
+
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+export function truncateName(name: string, max: number): string {
+  if (max < 1) return ''
+  const graphemes = Array.from(segmenter.segment(name), s => s.segment)
+  return graphemes.length > max ? graphemes.slice(0, max - 1).join('') + '…' : name
+}
+--- short
+const messages = {
+  en: {
+    cartItems: { one: '{count} item', other: '{count} items' },
+    greeting: 'Hi {name}',
+  },
+  pl: {
+    cartItems: { one: '{count} produkt', few: '{count} produkty', many: '{count} produktów', other: '{count} produktu' },
+    greeting: 'Cześć {name}',
+  },
+} as const
+
+type Locale = keyof typeof messages
+
+function lang(locale: string): Locale {
+  try {
+    const base = Intl.getCanonicalLocales(locale)[0].split('-')[0]
+    return Object.hasOwn(messages, base) ? (base as Locale) : 'en'
+  } catch {
+    return 'en'
+  }
+}
+
+export function cartLabel(locale: string, count: number): string {
+  const l = lang(locale)
+  const forms: Partial<Record<string, string>> = messages[l].cartItems
+  const n = new Intl.NumberFormat(l).format(count)
+  return (forms[new Intl.PluralRules(l).select(count)] ?? forms.other!).replace('{count}', () => n)
+}
+
+export const greet = (locale: string, name: string) => messages[lang(locale)].greeting.replace('{name}', () => name)
+
+export function truncateName(name: string, max: number): string {
+  const g = Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(name), s => s.segment)
+  return max < 1 ? '' : g.length > max ? g.slice(0, max - 1).join('') + '…' : name
+}
+--- notes
+- [High] Plural form is hardcoded to `one`/`other` — Polish `few` (2-4, 22) and `many` (5+) are never used so users see grammatically wrong text · choose the category with `new Intl.PluralRules(locale).select(count)` and fall back to `other`.
+- [High] `greet` indexes `messages` with an unchecked string through `as any` — `en-GB`, `fr` or garbage throws `Cannot read properties of undefined` · resolve through a fallback chain (canonical tag, base language, `en`) and narrow to `Locale`; `cartLabel` should accept the same string.
+- [High] `String.replace` with a user name interprets `$&`, `$1`, `$$` — names are mangled, which breaks the "verbatim" requirement · use a replacer function `() => name`.
+- [Medium] `truncateName` counts UTF-16 code units — splits surrogate-pair emoji and combining marks and can exceed or undershoot `max` · segment with `Intl.Segmenter` (`granularity: 'grapheme'`) and keep `max - 1` graphemes plus `…`.
+- [Low] Count is inserted with `String(count)` · no thousands separators · use `Intl.NumberFormat`; `Record<string, string>` widening also hides missing `few`/`many` keys.
+- Tests: pl counts 1, 2, 5, 12, 22 pick one/few/many/many/few; `en-GB` and `xx` resolve without throwing; name `$&` and `$1` appear unchanged; `truncateName` on family emoji and `e` plus combining accent never splits a cluster and length is at most `max`.
+
+@@@ Analytics Worker Messaging
+--- code
+const encodeEvents = events => new TextEncoder().encode(JSON.stringify(events)).buffer
+
+export class Money {
+  constructor(cents, currency) { this.cents = cents; this.currency = currency }
+  format() {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: this.currency })
+      .format(this.cents / 100)
+  }
+}
+
+const worker = new Worker('/analytics-worker.js', { type: 'module' })
+const pending = new Map() // request id -> { resolve, reject }
+let nextId = 0
+
+function rejectAll(error) {
+  for (const { reject } of pending.values()) reject(error)
+  pending.clear()
+}
+
+worker.onmessage = e => {
+  const { id, result, error } = e.data
+  const request = pending.get(id)
+  if (!request) return
+  pending.delete(id)
+  if (error) request.reject(new Error(error))
+  else request.resolve(result)
+}
+worker.onerror = e => rejectAll(new Error(e.message || 'Analytics worker failed'))
+worker.onmessageerror = () => rejectAll(new Error('Analytics worker message could not be deserialized'))
+
+export function computeReport(events) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++
+    pending.set(id, { resolve, reject })
+    try {
+      const buffer = encodeEvents(events)
+      const threshold = new Money(5000, 'USD')
+      worker.postMessage(
+        {
+          id,
+          buffer,
+          // Plain data only: functions and class instances cannot be structured-cloned.
+          threshold: { cents: threshold.cents, currency: threshold.currency },
+          excludedCountries: ['XX'],
+        },
+        [buffer], // transfer: no 50 MB copy, the buffer is detached on this thread afterwards
+      )
+    } catch (err) {
+      pending.delete(id)
+      reject(err)
+    }
+  })
+}
+
+// analytics-worker.js
+const decodeEvents = buffer => JSON.parse(new TextDecoder().decode(buffer))
+self.onmessage = e => {
+  const { id, buffer, threshold, excludedCountries } = e.data
+  try {
+    const excluded = new Set(excludedCountries)
+    const rows = decodeEvents(buffer).filter(ev => !excluded.has(ev.country))
+    const big = rows.filter(r => r.cents >= threshold.cents)
+    const label = new Intl.NumberFormat('en-US', { style: 'currency', currency: threshold.currency })
+      .format(threshold.cents / 100)
+    self.postMessage({ id, result: { count: big.length, label } })
+  } catch (err) {
+    self.postMessage({ id, error: String(err && err.message || err) })
+  }
+}
+--- short
+const encodeEvents = events => new TextEncoder().encode(JSON.stringify(events)).buffer
+
+export class Money {
+  constructor(cents, currency) { this.cents = cents; this.currency = currency }
+  format() {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: this.currency }).format(this.cents / 100)
+  }
+}
+
+const worker = new Worker('/analytics-worker.js', { type: 'module' })
+const pending = new Map()
+let nextId = 0
+const rejectAll = err => { pending.forEach(p => p.reject(err)); pending.clear() }
+
+worker.onmessage = ({ data: { id, result, error } }) => {
+  const p = pending.get(id)
+  pending.delete(id)
+  if (p) error ? p.reject(new Error(error)) : p.resolve(result)
+}
+worker.onerror = e => rejectAll(new Error(e.message || 'Worker failed'))
+worker.onmessageerror = () => rejectAll(new Error('Worker message deserialization failed'))
+
+export function computeReport(events) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++
+    pending.set(id, { resolve, reject })
+    try {
+      const buffer = encodeEvents(events)
+      const { cents, currency } = new Money(5000, 'USD')
+      worker.postMessage({ id, buffer, threshold: { cents, currency }, excludedCountries: ['XX'] }, [buffer])
+    } catch (err) {
+      pending.delete(id)
+      reject(err)
+    }
+  })
+}
+
+// analytics-worker.js
+self.onmessage = ({ data: { id, buffer, threshold, excludedCountries } }) => {
+  try {
+    const big = JSON.parse(new TextDecoder().decode(buffer))
+      .filter(e => !excludedCountries.includes(e.country) && e.cents >= threshold.cents)
+    const label = new Intl.NumberFormat('en-US', { style: 'currency', currency: threshold.currency }).format(threshold.cents / 100)
+    self.postMessage({ id, result: { count: big.length, label } })
+  } catch (err) {
+    self.postMessage({ id, error: String(err?.message ?? err) })
+  }
+}
+--- notes
+- [Critical] `filter` is a function in the posted message — functions are not structured-cloneable, so `postMessage` throws `DataCloneError` and the feature never works · send plain data (`excludedCountries: ['XX']`) and build the predicate inside the worker.
+- [High] `Money` instance loses its prototype in transit — `threshold.format` is not a function in the worker · send `{ cents, currency }` and format with `Intl.NumberFormat` there (or rehydrate).
+- [High] One shared `pending` and a reassigned `onmessage` — a second panel's request overwrites the first, so results go to the wrong caller or never arrive · tag requests with an `id` and keep a `Map` of resolvers (or a `MessageChannel` per call); expose a Promise API.
+- [High] 50 MB buffer is structured-cloned, not transferred — doubles memory and blocks the main thread · pass `[buffer]` as the transfer list (it is detached on the sender afterwards).
+- [Medium] No `onerror`/`onmessageerror`/try-catch — crashes and bad messages leave promises hanging · reject outstanding requests and post `{ id, error }` from the worker.
+- [Low] Posting every matching row back copies large data needlessly · return counts and aggregates unless rows are required.
+- Tests: two overlapping `computeReport` calls resolve with their own results; XX events excluded; `buffer.byteLength` is 0 after posting; worker throwing or failing to deserialize rejects instead of hanging; label uses the Money currency.
+
+@@@ Notification Channel Typing
+--- code
+interface EmailChannel { kind: 'email'; target: string; verified: boolean }
+interface SmsChannel { kind: 'sms'; target: string; e164: string }
+interface PushChannel { kind: 'push'; target: string }
+// Discriminated union: narrowing on `kind` is checked by the compiler.
+type Channel = EmailChannel | SmsChannel | PushChannel
+
+// readonly stops callers from passing a cache-owned array to code that mutates it.
+type Account = {
+  readonly primaryEmail: string
+  readonly channels: readonly Channel[]
+  readonly smsChannels: readonly SmsChannel[]
+}
+
+function isSms(c: Channel): c is SmsChannel {
+  return c.kind === 'sms'
+}
+
+function isVerifiedEmail(c: Channel): c is EmailChannel {
+  return c.kind === 'email' && c.verified
+}
+
+// Returns a NEW array; the fallback exists only for this send and is never stored on the account.
+// The primary email is treated as verified.
+function withFallback(channels: readonly Channel[], email: string): readonly Channel[] {
+  if (channels.length > 0) return channels
+  return [{ kind: 'email', target: email, verified: true }]
+}
+
+export function smsTargets(account: Account): string[] {
+  const all = withFallback(account.smsChannels, account.primaryEmail)
+  return all.filter(isSms).map(c => c.e164)
+}
+
+export function emailTargets(account: Account): string[] {
+  const all = withFallback(account.channels, account.primaryEmail)
+  return all.filter(isVerifiedEmail).map(c => c.target)
+}
+--- short
+interface EmailChannel { kind: 'email'; target: string; verified: boolean }
+interface SmsChannel { kind: 'sms'; target: string; e164: string }
+interface PushChannel { kind: 'push'; target: string }
+type Channel = EmailChannel | SmsChannel | PushChannel
+
+type Account = {
+  readonly primaryEmail: string
+  readonly channels: readonly Channel[]
+  readonly smsChannels: readonly SmsChannel[]
+}
+
+const withFallback = (channels: readonly Channel[], email: string): readonly Channel[] =>
+  channels.length ? channels : [{ kind: 'email', target: email, verified: true }]
+
+export const smsTargets = (a: Account): string[] =>
+  withFallback(a.smsChannels, a.primaryEmail).flatMap(c => (c.kind === 'sms' ? [c.e164] : []))
+
+export const emailTargets = (a: Account): string[] =>
+  withFallback(a.channels, a.primaryEmail).flatMap(c => (c.kind === 'email' && c.verified ? [c.target] : []))
+--- notes
+- [High] `withFallback` mutates its argument — `push` on `account.smsChannels` / `account.channels` writes the fallback email into the shared cached account · every later send sees a stored fake channel, and an email object ends up inside a `SmsChannel[]` · take `readonly Channel[]` and return a new array; make `Account` fields `readonly`.
+- [High] Mutable arrays are covariant — `SmsChannel[]` is accepted as `Channel[]`, so the compiler allowed pushing a non-SMS channel into it · type hole that corrupts data at runtime · use `readonly` parameter types (readonly arrays are safely covariant).
+- [High] `isSms` returns true for anything not `email`, so `push` channels pass as `SmsChannel` and `e164` is `undefined` · texts to `undefined` numbers · check `c.kind === 'sms'`, ideally via a discriminated union.
+- [High] `as EmailChannel[]` plus `c.verified || all.length === 1` lets sms/push channels and a single unverified channel through to email sending · messages to unverified or wrong-type targets · narrow with a `kind === 'email'` guard and require `verified`.
+- [Low] `extends Channel` with a wide `kind` union makes narrowing unsound · prefer a union of interfaces.
+- Tests: freeze the account (or compare deep-equal snapshots) before and after both calls; empty account returns the primary email only for that call and the account stays empty; push-only account yields no SMS targets; unverified single email is skipped.
+
+@@@ Delete Confirmation Dialog
+--- code
+import { TrashIcon, XIcon } from './icons'
+
+import { useId, useRef, useState } from 'react'
+
+export function DeleteProject({ onDelete }: { onDelete: () => Promise<void> }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const titleId = useId()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  function open() {
+    setError('')
+    // showModal: backdrop, inert page, focus trap and native Escape handling.
+    dialogRef.current?.showModal()
+  }
+
+  function close() {
+    dialogRef.current?.close()
+  }
+
+  async function confirm() {
+    if (pending) return
+    setPending(true)
+    setError('')
+    try {
+      await onDelete()
+      close()
+    } catch {
+      setError('Could not delete the project. Try again.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <>
+      <button type="button" ref={triggerRef} className="icon-btn danger" aria-label="Delete project" onClick={open}>
+        <TrashIcon aria-hidden="true" />
+      </button>
+      {/* onClose fires for Escape, Cancel and close(): always hand focus back to the opener. */}
+      <dialog ref={dialogRef} className="confirm" aria-labelledby={titleId} onClose={() => triggerRef.current?.focus()}>
+        <button type="button" className="dialog-x" aria-label="Close dialog" onClick={close}>
+          <XIcon aria-hidden="true" />
+        </button>
+        <h2 id={titleId}>Delete this project?</h2>
+        <p>All boards and files will be removed permanently.</p>
+        {error && <p role="alert">{error}</p>}
+        {/* Destructive action: initial focus goes to the safe choice. */}
+        <button type="button" autoFocus onClick={close}>Cancel</button>
+        <button type="button" disabled={pending} onClick={confirm}>
+          {pending ? 'Deleting…' : 'Delete'}
+        </button>
+      </dialog>
+    </>
+  )
+}
+--- short
+import { TrashIcon, XIcon } from './icons'
+
+import { useId, useRef, useState } from 'react'
+
+export function DeleteProject({ onDelete }: { onDelete: () => Promise<void> }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const id = useId()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const close = () => dialog.current?.close()
+
+  async function confirm() {
+    setPending(true)
+    setError('')
+    try {
+      await onDelete()
+      close()
+    } catch {
+      setError('Could not delete the project. Try again.')
+    }
+    setPending(false)
+  }
+
+  return (
+    <>
+      <button type="button" ref={trigger} className="icon-btn danger" aria-label="Delete project" onClick={() => { setError(''); dialog.current?.showModal() }}>
+        <TrashIcon aria-hidden="true" />
+      </button>
+      <dialog ref={dialog} className="confirm" aria-labelledby={id} onClose={() => trigger.current?.focus()}>
+        <button type="button" className="dialog-x" aria-label="Close dialog" onClick={close}>
+          <XIcon aria-hidden="true" />
+        </button>
+        <h2 id={id}>Delete this project?</h2>
+        <p>All boards and files will be removed permanently.</p>
+        {error && <p role="alert">{error}</p>}
+        <button type="button" autoFocus onClick={close}>Cancel</button>
+        <button type="button" disabled={pending} onClick={confirm}>{pending ? 'Deleting…' : 'Delete'}</button>
+      </dialog>
+    </>
+  )
+}
+--- notes
+- [High] Trigger is a clickable `div` — not focusable, no Enter/Space, no role, no name, so keyboard and screen reader users cannot open the dialog · use a real `<button type="button">` with `aria-label="Delete project"` and `aria-hidden` on the icon.
+- [High] `show()` opens a non-modal dialog — the page stays interactive, no backdrop, no focus trap and Escape handling is not guaranteed · use `showModal()` so the rest of the page is inert and Escape closes natively.
+- [Medium] Focus is not returned after closing · keyboard users lose their place · restore focus to the trigger in the dialog `onClose` handler (fires for Escape, Cancel and `close()`).
+- [Medium] Icon-only close button has no accessible name, and the dialog is not tied to its heading · screen readers announce an unnamed button and an unnamed dialog · add `aria-label` and `aria-labelledby` pointing at the `<h2>` (use `useId`).
+- [Medium] `await onDelete(); close()` ignores rejection and allows double clicks · unhandled error and duplicate deletes · add pending state, disable Delete, show an error and keep the dialog open on failure.
+- [Low] Put initial focus on Cancel (`autoFocus`) for a destructive action.
+- Tests: Tab to the trigger and press Enter/Space opens it with focus inside; Escape and Cancel close and refocus the trigger; `getByRole('dialog', { name: 'Delete this project?' })`; rejected `onDelete` shows the alert and stays open; double-click deletes once.
+
+@@@ Signup Field Errors
+--- code
+import type * as React from 'react'
+
+import { useId, useState } from 'react'
+
+type Errors = { email?: string; password?: string }
+
+export function SignupForm({ onSubmit }: { onSubmit: (v: { email: string; password: string }) => void }) {
+  const [errors, setErrors] = useState<Errors>({})
+  const id = useId()
+  const ids = {
+    email: `${id}-email`,
+    emailError: `${id}-email-error`,
+    password: `${id}-password`,
+    passwordHint: `${id}-password-hint`,
+    passwordError: `${id}-password-error`,
+  }
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const data = new FormData(form)
+    const email = String(data.get('email')).trim()
+    const password = String(data.get('password'))
+    const next: Errors = {}
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = 'Enter a valid email'
+    if (password.length < 12) next.password = 'Use at least 12 characters'
+    setErrors(next)
+
+    const firstInvalid = next.email ? 'email' : next.password ? 'password' : null
+    if (firstInvalid) {
+      ;(form.elements.namedItem(firstInvalid) as HTMLInputElement).focus()
+      return
+    }
+    onSubmit({ email, password })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} noValidate>
+      <label htmlFor={ids.email}>Email</label>
+      <input
+        id={ids.email}
+        name="email"
+        type="email"
+        autoComplete="email"
+        aria-invalid={errors.email ? true : undefined}
+        aria-describedby={errors.email ? ids.emailError : undefined}
+      />
+      {errors.email && (
+        <span id={ids.emailError} className="error">
+          <span aria-hidden="true">! </span>
+          {errors.email}
+        </span>
+      )}
+
+      <label htmlFor={ids.password}>Password</label>
+      <span id={ids.passwordHint} className="hint">Use at least 12 characters</span>
+      <input
+        id={ids.password}
+        name="password"
+        type="password"
+        autoComplete="new-password"
+        aria-invalid={errors.password ? true : undefined}
+        aria-describedby={errors.password ? `${ids.passwordHint} ${ids.passwordError}` : ids.passwordHint}
+      />
+      {errors.password && (
+        <span id={ids.passwordError} className="error">
+          <span aria-hidden="true">! </span>
+          {errors.password}
+        </span>
+      )}
+      <button type="submit">Create account</button>
+    </form>
+  )
+}
+--- short
+import type * as React from 'react'
+
+import { useId, useState } from 'react'
+
+type Errors = { email?: string; password?: string }
+
+export function SignupForm({ onSubmit }: { onSubmit: (v: { email: string; password: string }) => void }) {
+  const [errors, setErrors] = useState<Errors>({})
+  const id = useId()
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const data = new FormData(form)
+    const email = String(data.get('email')).trim()
+    const password = String(data.get('password'))
+    const next: Errors = {}
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = 'Enter a valid email'
+    if (password.length < 12) next.password = 'Use at least 12 characters'
+    setErrors(next)
+    const bad = next.email ? 'email' : next.password ? 'password' : ''
+    if (bad) (form.elements.namedItem(bad) as HTMLInputElement).focus()
+    else onSubmit({ email, password })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} noValidate>
+      <label htmlFor={id + 'e'}>Email</label>
+      <input id={id + 'e'} name="email" type="email" autoComplete="email" aria-invalid={!!errors.email} aria-describedby={errors.email ? id + 'ee' : undefined} />
+      {errors.email && <span id={id + 'ee'} className="error"><b aria-hidden="true">! </b>{errors.email}</span>}
+      <label htmlFor={id + 'p'}>Password</label>
+      <span id={id + 'h'}>Use at least 12 characters</span>
+      <input id={id + 'p'} name="password" type="password" autoComplete="new-password" aria-invalid={!!errors.password} aria-describedby={id + 'h' + (errors.password ? ' ' + id + 'pe' : '')} />
+      {errors.password && <span id={id + 'pe'} className="error"><b aria-hidden="true">! </b>{errors.password}</span>}
+      <button type="submit">Create account</button>
+    </form>
+  )
+}
+--- notes
+- [High] Placeholders are the only labels — they vanish while typing, have low contrast and are not reliable accessible names · add `<label htmlFor>` bound to stable ids (`useId`).
+- [High] Invalid fields are not exposed to assistive technology — error text is an unconnected `span`, so screen readers never hear it with the field · set `aria-invalid` and link the message with `aria-describedby`.
+- [High] Focus stays on the submit button after a failed submit · keyboard and screen reader users must hunt for the problem · focus the first invalid field (`form.elements.namedItem`).
+- [Medium] The 12-character rule lives only in the placeholder and disappears while typing · render it as persistent hint text and keep its id in `aria-describedby` always, adding the error id when present.
+- [Medium] Error styling relies on a `red` class — colour alone fails contrast and colour-blind users · add a text or icon cue (`aria-hidden` marker) and sufficient contrast.
+- [Low] Missing `autoComplete` (`email`, `new-password`), email is not trimmed and `includes('@')` is weak · use a stricter pattern or keep server validation as the authority.
+- Tests: `getByLabelText('Email')` works after typing; submit empty form focuses email and `toHaveAccessibleDescription('Enter a valid email')` with `aria-invalid`; valid email but short password focuses password and description includes both hint and error; valid form calls `onSubmit` once with trimmed email.
+
+@@@ Toast Auto-Dismiss Test
+--- code
+import { describe, it, beforeEach, afterEach, jest, expect } from '@jest/globals'
+import '@testing-library/jest-dom'
+
+import { render, screen, act } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { SettingsPage } from './SettingsPage'
+
+describe('SettingsPage toast', () => {
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+
+  afterEach(() => {
+    // Flush leftovers inside act, then restore real timers so other tests are unaffected.
+    act(() => {
+      jest.runOnlyPendingTimers()
+    })
+    jest.useRealTimers()
+  })
+
+  it('shows and auto-dismisses the saved toast', async () => {
+    // Without advanceTimers, user-event's internal delays never fire under fake timers and the test hangs.
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+    render(<SettingsPage />)
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    // findBy* fails if the toast never appears; query* + toBeDefined() could never fail.
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved')
+
+    // Still visible just before the deadline.
+    act(() => {
+      jest.advanceTimersByTime(4999)
+    })
+    expect(screen.getByRole('status')).toBeInTheDocument()
+
+    act(() => {
+      jest.advanceTimersByTime(1)
+    })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})
+--- short
+import { describe, it, beforeEach, afterEach, jest, expect } from '@jest/globals'
+import '@testing-library/jest-dom'
+
+import { render, screen, act } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { SettingsPage } from './SettingsPage'
+
+describe('SettingsPage toast', () => {
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => {
+    act(() => jest.runOnlyPendingTimers())
+    jest.useRealTimers()
+  })
+
+  it('shows and auto-dismisses the saved toast', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+    render(<SettingsPage />)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved')
+    act(() => jest.advanceTimersByTime(4999))
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    act(() => jest.advanceTimersByTime(1))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})
+--- notes
+- [High] `expect(queryByRole('status')).toBeDefined()` always passes — `queryBy*` returns `null`, which is defined, so the test cannot fail when the toast never appears · use `await screen.findByRole('status')` (or `getByRole`) with `toHaveTextContent('Saved')`.
+- [High] `userEvent.setup()` without `{ advanceTimers: jest.advanceTimersByTime }` hangs under fake timers, and `user.click` is not awaited so the click may not have happened before assertions · configure the option and `await` every user call.
+- [High] Timer advance is not wrapped in `act` — the toast state update may not flush, and the final `queryByText('Saved')` assertion `toBeNull()` can pass or fail for the wrong reason · wrap `advanceTimersByTime` in `act` and assert absence with `expect(queryByRole('status')).not.toBeInTheDocument()` (or `waitForElementToBeRemoved`).
+- [Medium] `getByText('Save')` is brittle · query like a user, `getByRole('button', { name: 'Save' })`.
+- [Medium] Fake timers are never restored — later tests in the file inherit them and can hang · add `afterEach` with `runOnlyPendingTimers` in `act` and `useRealTimers`.
+- [Low] Also assert the toast is still present at 4999ms so an early dismissal is caught.
+- Tests: make the component dismiss at 3000ms and confirm the test fails; remove the toast and confirm `findByRole` fails; run a second test using real timers to prove isolation.
+
+@@@ Marketing Page Markup
+--- code
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acme Planner – Ship your roadmap on time</title>
+  <meta name="description" content="Acme Planner keeps every task visible so your team ships its roadmap on time.">
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="header">
+    <a href="/"><img src="/img/logo.svg" class="logo" alt="Acme Planner home"></a>
+    <nav class="menu" aria-label="Main">
+      <a class="menu-item" href="/pricing">Pricing</a>
+      <a class="menu-item" href="/docs">Docs</a>
+      <button type="button" class="menu-item" onclick="openSignupModal()">Sign up</button>
+    </nav>
+  </header>
+  <main id="main" class="content">
+    <article class="post">
+      <h1>Ship your roadmap on time</h1>
+      <section>
+        <h2>Why teams switch</h2>
+        <div class="feature">
+          <img src="/img/boards-screenshot.png" alt="Acme Planner boards view showing every task in the team roadmap">
+          <p>Boards keep every task visible to the whole team.</p>
+        </div>
+        <div class="feature">
+          <img src="/img/swoosh.png" alt="">
+          <p>Reports show progress at a glance.</p>
+        </div>
+      </section>
+      <a class="cta" href="/signup">Start free trial</a>
+    </article>
+  </main>
+  <footer class="footer">
+    <p>© Acme Inc · <a href="/privacy">Privacy</a></p>
+  </footer>
+</body>
+</html>
+--- short
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acme Planner – Ship your roadmap on time</title>
+<meta name="description" content="Acme Planner keeps every task visible so your team ships on time.">
+<link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<header>
+<a href="/"><img src="/img/logo.svg" class="logo" alt="Acme Planner home"></a>
+<nav aria-label="Main">
+<a href="/pricing">Pricing</a>
+<a href="/docs">Docs</a>
+<button type="button" onclick="openSignupModal()">Sign up</button>
+</nav>
+</header>
+<main>
+<h1>Ship your roadmap on time</h1>
+<h2>Why teams switch</h2>
+<div class="feature"><img src="/img/boards-screenshot.png" alt="Boards view of the team roadmap"><p>Boards keep every task visible to the whole team.</p></div>
+<div class="feature"><img src="/img/swoosh.png" alt=""><p>Reports show progress at a glance.</p></div>
+<a class="cta" href="/signup">Start free trial</a>
+</main>
+<footer>© Acme Inc · <a href="/privacy">Privacy</a></footer>
+</body>
+</html>
+--- notes
+- [High] Navigation, CTA and Privacy are `div`/`span` with `onclick` — not focusable, not announced as links, not crawlable, no middle-click or open-in-new-tab · keyboard users and search engines cannot reach pages · use `<a href>` for navigation.
+- [High] `<a href="#">` with `onclick` opens a modal — it is a control, not a link; it scrolls to top and announces wrongly · use `<button type="button">`.
+- [High] Missing `<!doctype html>`, `lang`, `<title>`, viewport and description — quirks mode, wrong screen reader pronunciation, no mobile layout and weak SEO · add all five.
+- [High] No landmarks — a wall of `div`s gives screen reader users no jump points · use `<header>`, `<nav aria-label>`, `<main>`, `<article>`/`<section>`, `<footer>` (and optionally a skip link).
+- [Medium] Two `<h1>` and a jump from `h1` to `h4` break the outline · keep one `h1` and use `h2` for the section.
+- [Medium] Layout `<table>` for visual positioning · confusing table semantics · use CSS grid/flex (or at minimum `role="presentation"`).
+- [Medium] Image alternatives are wrong — logo and screenshot have no `alt`, the decorative swoosh has a descriptive one · name the brand/home link, describe the screenshot meaningfully, use `alt=""` for decoration.
+- Tests: Tab reaches every nav item, CTA and Privacy and Enter activates them; screen reader landmark list shows banner/navigation/main/contentinfo; heading outline is h1 then h2; HTML validator and Lighthouse accessibility and SEO checks pass; 375px viewport renders without horizontal scroll.
