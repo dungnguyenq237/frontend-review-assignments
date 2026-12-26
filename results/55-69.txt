@@ -1,0 +1,1193 @@
+@@@ Profile Page Props
+--- code
+// lib/users.ts
+import 'server-only'
+import { db } from './db'
+
+export type PublicProfile = {
+  name: string
+  handle: string
+  avatarUrl: string | null
+  isStaff: boolean
+  email: string | null // only set when the user opted in
+}
+
+export async function getPublicProfile(handle: string): Promise<PublicProfile | null> {
+  // select: never load passwordHash, sessions or other private columns
+  const user = await db.user.findUnique({
+    where: { handle },
+    select: { name: true, handle: true, avatarUrl: true, isAdmin: true, email: true, emailPublic: true },
+  })
+  if (!user) return null
+  return {
+    name: user.name,
+    handle: user.handle,
+    avatarUrl: user.avatarUrl,
+    isStaff: user.isAdmin,
+    email: user.emailPublic ? user.email : null,
+  }
+}
+
+// app/u/[handle]/page.tsx
+import { notFound } from 'next/navigation'
+import * as users from '@/lib/users'
+import { ProfileCard } from './ProfileCard'
+
+export default async function ProfilePage({ params }: { params: Promise<{ handle: string }> }) {
+  const { handle } = await params
+  const profile = await users.getPublicProfile(handle)
+  if (!profile) notFound()
+  return <ProfileCard profile={profile} />
+}
+
+// app/u/[handle]/ProfileCard.tsx
+'use client'
+import { useState } from 'react'
+import type { PublicProfile as Profile } from '@/lib/users'
+
+export function ProfileCard({ profile }: { profile: Profile }) {
+  const [showEmail, setShowEmail] = useState(false)
+  return (
+    <div>
+      {profile.avatarUrl && <img src={profile.avatarUrl} alt={`${profile.name}'s avatar`} />}
+      <h1>{profile.name}</h1>
+      {profile.email && (
+        <>
+          <button aria-expanded={showEmail} onClick={() => setShowEmail(s => !s)}>
+            {showEmail ? 'Hide email' : 'Show email'}
+          </button>
+          {showEmail && <a href={'mailto:' + profile.email}>{profile.email}</a>}
+        </>
+      )}
+      {profile.isStaff && <span>Staff</span>}
+    </div>
+  )
+}
+--- short
+// lib/users.ts
+import 'server-only'
+import { db } from './db'
+
+export type PublicProfile = { name: string; handle: string; avatarUrl: string | null; isStaff: boolean; email: string | null }
+
+export async function getPublicProfile(handle: string): Promise<PublicProfile | null> {
+  const u = await db.user.findUnique({
+    where: { handle },
+    select: { name: true, handle: true, avatarUrl: true, isAdmin: true, email: true, emailPublic: true },
+  })
+  return u && { name: u.name, handle: u.handle, avatarUrl: u.avatarUrl, isStaff: u.isAdmin, email: u.emailPublic ? u.email : null }
+}
+
+// app/u/[handle]/page.tsx
+import { notFound } from 'next/navigation'
+import { ProfileCard } from './ProfileCard'
+
+export default async function ProfilePage({ params }: { params: Promise<{ handle: string }> }) {
+  const profile = await getPublicProfile((await params).handle)
+  if (!profile) notFound()
+  return <ProfileCard profile={profile} />
+}
+
+// app/u/[handle]/ProfileCard.tsx
+'use client'
+import { useState } from 'react'
+
+export function ProfileCard({ profile: p }: { profile: PublicProfile }) {
+  const [show, setShow] = useState(false)
+  return (
+    <div>
+      {p.avatarUrl && <img src={p.avatarUrl} alt={p.name} />}
+      <h1>{p.name}</h1>
+      {p.email && <button aria-expanded={show} onClick={() => setShow(s => !s)}>Show email</button>}
+      {p.email && show && <a href={'mailto:' + p.email}>{p.email}</a>}
+      {p.isStaff && <span>Staff</span>}
+    </div>
+  )
+}
+--- notes
+- [Critical] Whole DB row is passed to a client component — `getUserByHandle` returns every column plus `sessions`, and `<ProfileCard user={user} />` serializes all of it into the RSC payload and HTML · password hash, session tokens and private email are readable by any signed-out visitor, which means account takeover · query with `select`, map to a small `PublicProfile` DTO (name, handle, avatar, staff flag) and pass only that; optionally add React taint APIs as defence in depth.
+- [High] Email leaks regardless of `emailPublic` — the email is shipped to the browser and only hidden by a client-side check · opted-out users' addresses are exposed in page source · set `email` in the DTO only when `emailPublic` is true, otherwise `null`.
+- [High] DB helpers are importable from client code — `lib/users.ts` has no server-only guard · a future `'use client'` import would bundle the DB layer or fail the build late · add `import 'server-only'` at the top.
+- [Medium] `user: any` removes type checking — the prop type hides which fields cross the boundary · new sensitive columns slip through unnoticed · type the prop with `PublicProfile`.
+- [Low] Accessibility — avatar `<img>` has no `alt`, the "Show email" button shows even without a public email and has no `aria-expanded` · screen reader users get unlabeled controls and a dead button · add `alt`, render the button only when `email` exists, add `aria-expanded`.
+- Tests: fetch the page as a signed-out user and assert the HTML/RSC payload contains no `passwordHash`, token or email for an opted-out user; opted-in user shows the toggle; importing `lib/users` from a client file fails the build.
+
+@@@ Email Preferences Endpoints
+--- code
+// lib/unsubscribe-token.ts
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+const SECRET = process.env.UNSUBSCRIBE_SECRET!
+const sign = (email: string, exp: number) =>
+  createHmac('sha256', SECRET).update(`${email}.${exp}`).digest('base64url')
+
+export function makeUnsubscribeToken(email: string, ttlMs = 30 * 24 * 3600 * 1000) {
+  const exp = Date.now() + ttlMs
+  return `${Buffer.from(email).toString('base64url')}.${exp}.${sign(email, exp)}`
+}
+
+export function readUnsubscribeToken(token: string | null): string | null {
+  const [enc, expStr, sig] = (token ?? '').split('.')
+  if (!enc || !expStr || !sig) return null
+  const email = Buffer.from(enc, 'base64url').toString()
+  const exp = Number(expStr)
+  const want = Buffer.from(sign(email, exp))
+  const got = Buffer.from(sig)
+  if (!Number.isFinite(exp) || exp < Date.now()) return null
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return null
+  return email
+}
+
+// app/api/newsletter/unsubscribe/route.ts
+import { db } from '@/lib/db'
+import { NextResponse } from 'next/server'
+import { readUnsubscribeToken as readToken } from '@/lib/unsubscribe-token'
+
+// GET only renders a confirmation page: scanners and prefetchers must not change state.
+export async function GET(req: Request) {
+  const token = new URL(req.url).searchParams.get('token')
+  if (!readToken(token)) return new Response('Invalid or expired link', { status: 400 })
+  const html = `<form method="post" action="?token=${encodeURIComponent(token!)}"><p>Unsubscribe from the newsletter?</p><button>Confirm</button></form>`
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+}
+
+// POST also serves RFC 8058 List-Unsubscribe=One-Click from mail clients.
+export async function POST(req: Request) {
+  const email = readToken(new URL(req.url).searchParams.get('token'))
+  if (!email) return new Response('Invalid or expired link', { status: 400 })
+  await db.subscriber.deleteMany({ where: { email } }) // no error if already gone
+  return NextResponse.redirect(new URL('/unsubscribed', req.url), 303)
+}
+
+// app/api/account/email/route.ts
+import { cookies } from 'next/headers'
+import { randomBytes, createHash } from 'node:crypto'
+import { z } from 'zod'
+import { getSessionUser } from '@/lib/auth'
+import { sendMail } from '@/lib/mail'
+
+const Body = z.object({ email: z.string().trim().toLowerCase().email().max(254) })
+
+async function changeEmail(req: Request) {
+  // Route Handlers have no built-in CSRF protection: check Origin and content type.
+  const origin = req.headers.get('origin')
+  if (!origin || new URL(origin).host !== req.headers.get('host')) {
+    return Response.json({ error: 'forbidden' }, { status: 403 })
+  }
+  if (!req.headers.get('content-type')?.startsWith('application/json')) {
+    return Response.json({ error: 'unsupported media type' }, { status: 415 })
+  }
+  const user = await getSessionUser((await cookies()).get('session')?.value)
+  if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 })
+
+  const parsed = Body.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) return Response.json({ error: 'invalid email' }, { status: 400 })
+
+  // Do not replace the email yet: store a pending change and require confirmation.
+  const token = randomBytes(32).toString('base64url')
+  await db.emailChange.create({
+    data: {
+      userId: user.id,
+      newEmail: parsed.data.email,
+      tokenHash: createHash('sha256').update(token).digest('hex'),
+      expiresAt: new Date(Date.now() + 3600_000),
+    },
+  })
+  await sendMail(parsed.data.email, 'Confirm your new email', `${process.env.APP_URL}/account/email/confirm?token=${token}`)
+  await sendMail(user.email, 'Email change requested', 'If this was not you, secure your account.')
+  return Response.json({ ok: true, pending: true }, { status: 202 })
+}
+export const accountEmailRoute = { POST: changeEmail } // route.ts: export const POST = changeEmail
+--- short
+// lib/unsubscribe-token.ts
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+const sign = (e: string, x: number) => createHmac('sha256', process.env.UNSUBSCRIBE_SECRET!).update(`${e}.${x}`).digest('base64url')
+
+export const makeUnsubscribeToken = (e: string) => {
+  const x = Date.now() + 2592e6
+  return `${Buffer.from(e).toString('base64url')}.${x}.${sign(e, x)}`
+}
+
+export function readUnsubscribeToken(t: string | null) {
+  const [b, x, s] = (t ?? '').split('.')
+  if (!b || !x || !s) return null
+  const e = Buffer.from(b, 'base64url').toString(), w = Buffer.from(sign(e, +x)), g = Buffer.from(s)
+  return +x > Date.now() && w.length === g.length && timingSafeEqual(w, g) ? e : null
+}
+
+// app/api/newsletter/unsubscribe/route.ts
+import { db } from '@/lib/db'
+import { NextResponse } from 'next/server'
+
+export async function GET(req: Request) {
+  const t = new URL(req.url).searchParams.get('token')
+  if (!readUnsubscribeToken(t)) return new Response('Invalid or expired link', { status: 400 })
+  return new Response(`<form method="post" action="?token=${encodeURIComponent(t!)}"><button>Unsubscribe</button></form>`, { headers: { 'Content-Type': 'text/html' } })
+}
+
+export async function POST(req: Request) {
+  const email = readUnsubscribeToken(new URL(req.url).searchParams.get('token'))
+  if (!email) return new Response('Invalid or expired link', { status: 400 })
+  await db.subscriber.deleteMany({ where: { email } })
+  return NextResponse.redirect(new URL('/unsubscribed', req.url), 303)
+}
+
+// app/api/account/email/route.ts
+import { cookies } from 'next/headers'
+import { randomBytes, createHash } from 'node:crypto'
+import { z } from 'zod'
+import { getSessionUser } from '@/lib/auth'
+import { sendMail } from '@/lib/mail'
+
+async function changeEmail(req: Request) {
+  const o = req.headers.get('origin')
+  if (!o || new URL(o).host !== req.headers.get('host')) return Response.json({ error: 'forbidden' }, { status: 403 })
+  if (!req.headers.get('content-type')?.startsWith('application/json')) return Response.json({ error: 'unsupported' }, { status: 415 })
+  const user = await getSessionUser((await cookies()).get('session')?.value)
+  if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 })
+  const p = z.object({ email: z.string().trim().toLowerCase().email().max(254) }).safeParse(await req.json().catch(() => null))
+  if (!p.success) return Response.json({ error: 'invalid email' }, { status: 400 })
+  const token = randomBytes(32).toString('base64url')
+  await db.emailChange.create({ data: { userId: user.id, newEmail: p.data.email, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 36e5) } })
+  await sendMail(p.data.email, 'Confirm your new email', `${process.env.APP_URL}/account/email/confirm?token=${token}`)
+  await sendMail(user.email, 'Email change requested', 'If this was not you, secure your account.')
+  return Response.json({ ok: true, pending: true }, { status: 202 })
+}
+export const accountEmailRoute = { POST: changeEmail }
+--- notes
+- [Critical] Unsubscribe trusts a raw `email` query param — anyone can request `?email=victim@x.com`, and a missing param plus `email!` makes Prisma throw a 500, a not-found record also throws · mass unsubscribing and email enumeration · put a signed, expiring HMAC token per recipient in each link, verify it with `timingSafeEqual`, and use `deleteMany` so repeats and unknown addresses are not errors.
+- [Critical] Email change is a CSRF and account-takeover path — a Route Handler has no built-in CSRF protection, `req.json()` also parses `text/plain` cross-site form posts, `Access-Control-Allow-Origin: *` is set, and the new address is written immediately · an attacker page can swap a victim's email, then reset the password · check `Origin` against host, require `application/json`, remove the wildcard CORS header, rely on `SameSite` cookies.
+- [High] Unsubscribe mutates on GET — link scanners and mail prefetchers follow GET links · people are unsubscribed without clicking · GET shows a confirmation page and the POST does the deletion (also supports `List-Unsubscribe-Post` one-click).
+- [High] New email is not validated or confirmed — raw JSON goes straight to the DB · typos or hijacked addresses lock users out · validate with zod, store a pending change with a hashed expiring token, send a confirmation link to the new address, notify the old one, and switch only after confirmation.
+- Tests: GET unsubscribe with a valid token leaves the subscriber in place and POST removes them; tampered or expired token returns 400; cross-origin and `text/plain` POSTs to the email route return 403/415; invalid email returns 400; email is unchanged until the confirmation token is used.
+
+@@@ CMS Article Page
+--- code
+// app/docs/[...slug]/page.tsx
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import { cache } from 'react'
+import { marked } from 'marked'
+import sanitizeHtml from 'sanitize-html'
+import { getDoc } from '@/lib/cms'
+
+type Props = { params: Promise<{ slug: string[] }> }
+
+// One CMS call per request, shared by generateMetadata and the page.
+const loadDoc = cache(async (path: string) => getDoc(path))
+
+async function findDoc(slug: string[]) {
+  if (!slug.every(s => /^[a-z0-9][a-z0-9-_]*$/i.test(s))) return null
+  return loadDoc(slug.join('/'))
+}
+
+function renderMarkdown(markdown: string) {
+  // marked does not sanitize, so allowlist what contributors may use.
+  return sanitizeHtml(marked.parse(markdown, { async: false }), {
+    allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img'],
+    allowedAttributes: {
+      a: ['href', 'title'],
+      img: ['src', 'alt', 'title'],
+      code: ['class'],
+    },
+    allowedSchemes: ['http', 'https', 'mailto'],
+  })
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params
+  const doc = await findDoc(slug)
+  if (!doc) notFound()
+  return { title: doc.title, description: doc.summary }
+}
+
+export default async function DocPage({ params }: Props) {
+  const { slug } = await params
+  const doc = await findDoc(slug)
+  if (!doc) notFound()
+  const html = renderMarkdown(doc.markdown)
+  // JSON.stringify does not escape </script>, so escape "<".
+  const jsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'TechArticle',
+    headline: doc.title,
+  }).replace(/</g, '\\u003c')
+
+  return (
+    <article>
+      <h1>{doc.title}</h1>
+      <div dangerouslySetInnerHTML={{ __html: html }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+    </article>
+  )
+}
+--- short
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import { cache } from 'react'
+import { marked } from 'marked'
+import sanitizeHtml from 'sanitize-html'
+import { getDoc } from '@/lib/cms'
+
+type Props = { params: Promise<{ slug: string[] }> }
+
+const find = cache(async (slug: string[]) =>
+  slug.every(s => /^[a-z0-9][a-z0-9-_]*$/i.test(s)) ? getDoc(slug.join('/')) : null)
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const doc = await find((await params).slug)
+  if (!doc) notFound()
+  return { title: doc.title, description: doc.summary }
+}
+
+export default async function DocPage({ params }: Props) {
+  const doc = await find((await params).slug)
+  if (!doc) notFound()
+  const html = sanitizeHtml(marked.parse(doc.markdown, { async: false }), {
+    allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img'],
+    allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title'], code: ['class'] },
+    allowedSchemes: ['http', 'https', 'mailto'],
+  })
+  const ld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'TechArticle', headline: doc.title }).replace(/</g, '\\u003c')
+  return (
+    <article>
+      <h1>{doc.title}</h1>
+      <div dangerouslySetInnerHTML={{ __html: html }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ld }} />
+    </article>
+  )
+}
+--- notes
+- [Critical] Stored XSS from Markdown — `marked` does not sanitize, so contributor raw HTML, `onerror=` handlers and `javascript:` links reach `dangerouslySetInnerHTML` · any visitor's session can be hijacked · sanitize the generated HTML with an allowlist (`sanitize-html`, DOMPurify or `rehype-sanitize`) permitting headings, lists, links, code and images only, restrict URL schemes, and add a CSP as a second layer.
+- [High] Title injected as HTML — `<h1 dangerouslySetInnerHTML={{ __html: doc.title }} />` · a title like `<img onerror=...>` executes script · render `{doc.title}` as plain text.
+- [High] JSON-LD can break out of its script tag — `JSON.stringify` does not escape `</script>` · a title containing it injects markup, and the schema also lacks `@context` so crawlers may ignore it · replace `<` with `\u003c` and add `"@context": "https://schema.org"`.
+- [Medium] Unknown paths do not 404 — `getDoc` returning null makes `doc.title` throw a 500 in both `generateMetadata` and the page · broken SEO and error noise · call `notFound()` when the doc is missing, and validate slug segments before hitting the CMS.
+- [Medium] Two CMS fetches per request — `generateMetadata` and the page each call `getDoc` · doubles load on a rate-limited CMS · wrap the loader in React `cache` so both share one call.
+- Tests: Markdown with `<script>`, `onerror` and `[x](javascript:alert(1))` renders without them; a title containing `</script>` stays inside the JSON-LD; an unknown slug returns 404; one request makes exactly one `getDoc` call.
+
+@@@ Dependency Upgrade PR
+--- code
+// package.json in PR "chore: enable RSC streaming for dashboard"
+const packageJson = {
+  name: 'acme-dashboard',
+  private: true,
+  scripts: {
+    dev: 'next dev',
+    build: 'next build',
+    start: 'next start',
+    audit: 'npm audit --omit=dev --audit-level=critical',
+  },
+  dependencies: {
+    // Patched for CVE-2025-55182 (React2Shell) and CVE-2025-29927; bundles its own RSC runtime.
+    next: '15.5.7',
+    react: '19.1.2',
+    'react-dom': '19.1.2',
+    // Pinned exact version; v5 is still beta, so stay on the stable v4 line.
+    'next-auth': '4.24.11',
+    // Pinned to a reviewed commit, not a moving branch.
+    'chart-kit': 'git+https://github.com/some-user/chart-kit.git#3f2a9c1d5b7e4a6c8d0e1f2a3b4c5d6e7f8a9b0c',
+  },
+  devDependencies: {
+    typescript: '^5.6.0',
+    eslint: '^9.0.0',
+  },
+  // react-server-dom-webpack dependency and override removed: Next vendors it.
+  // Commit package-lock.json and install in CI with `npm ci`.
+  engines: { node: '>=20.9.0' },
+}
+
+export default packageJson
+--- short
+const packageJson = {
+  name: 'acme-dashboard',
+  private: true,
+  scripts: { dev: 'next dev', build: 'next build', start: 'next start' },
+  dependencies: {
+    next: '15.5.7',
+    react: '19.1.2',
+    'react-dom': '19.1.2',
+    'next-auth': '4.24.11',
+    'chart-kit': 'git+https://github.com/some-user/chart-kit.git#3f2a9c1d5b7e4a6c8d0e1f2a3b4c5d6e7f8a9b0c',
+  },
+  devDependencies: { typescript: '^5.6.0', eslint: '^9.0.0' },
+  engines: { node: '>=20.9.0' },
+}
+
+export default packageJson
+--- notes
+- [Critical] Vulnerable React Server Components runtime — `react-server-dom-webpack` 19.1.0 is affected by CVE-2025-55182 (unauthenticated RCE, fixed in 19.1.2), and `overrides` forces that version across the whole tree · a public dashboard can be fully compromised · delete the direct dependency and the override (Next vendors the RSC runtime) and upgrade to a patched Next release.
+- [Critical] `next` 15.1.0 is vulnerable — it ships the vulnerable RSC code and predates the CVE-2025-29927 middleware-bypass fix · auth checks in middleware can be skipped · upgrade to a patched release of the 15.x line (for example 15.5.7), and if this was already deployed, rotate secrets and review logs.
+- [High] Builds are not reproducible — `next-auth: 'latest'` and caret ranges drift, and no lockfile policy is stated · a surprise major version can break or weaken auth in production · pin exact versions, commit `package-lock.json` and install with `npm ci` in CI.
+- [High] Unpinned git dependency — `chart-kit` tracks a moving branch of a personal repo · supply-chain risk, code changes under you · pin to a reviewed commit SHA or publish a vetted package to the registry.
+- [Medium] `engines` is `>=16` — Node 16 is end-of-life and below what Next 15 needs, while production runs Node 20 · CI may pass on an unsupported runtime · set `>=20.9.0` (Next 15 needs 18.18+, Next 16 needs 20.9+).
+- Tests: CI runs `npm ci` and `npm audit --omit=dev --audit-level=critical` with zero criticals; `npm ls react-server-dom-webpack` shows only the Next-vendored version; the app builds and starts on Node 20; enable Dependabot.
+
+@@@ Localized Blog Metadata
+--- code
+// lib/i18n.ts
+export const locales = ['en', 'vi', 'ja'] as const
+export type Locale = (typeof locales)[number]
+export const isLocale = (value: string): value is Locale => (locales as readonly string[]).includes(value)
+
+// app/[locale]/layout.tsx
+import { notFound } from 'next/navigation'
+import * as i18n from '@/lib/i18n'
+
+async function LocaleLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode
+  params: Promise<{ locale: string }>
+}) {
+  const { locale } = await params
+  if (!i18n.isLocale(locale)) notFound()
+  return (
+    <html lang={locale}>
+      <body>{children}</body>
+    </html>
+  )
+}
+export const localeLayout = LocaleLayout // layout.tsx: export default LocaleLayout
+
+
+// app/[locale]/blog/[slug]/page.tsx
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import { cache } from 'react'
+import * as i18n from '@/lib/i18n'
+import { getPost as fetchPost, getAllSlugs } from '@/lib/blog'
+
+const BASE = 'https://example.com'
+const getPost = cache(fetchPost) // metadata and page share one fetch
+
+// Unknown (new) posts still render on demand; invalid locales 404 below.
+export const dynamicParams = true
+
+export async function generateStaticParams() {
+  const slugs = await getAllSlugs()
+  return i18n.locales.flatMap(locale => slugs.map(slug => ({ locale, slug })))
+}
+
+type Props = { params: Promise<{ locale: string; slug: string }> }
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale, slug } = await params
+  if (!i18n.isLocale(locale)) notFound()
+  const post = await getPost(locale, slug)
+  if (!post) notFound()
+  return {
+    title: post.title,
+    openGraph: {
+      title: post.title,
+      locale,
+      images: post.cover ? [post.cover] : undefined,
+    },
+    alternates: {
+      canonical: `${BASE}/${locale}/blog/${slug}`,
+      languages: Object.fromEntries(i18n.locales.map(l => [l, `${BASE}/${l}/blog/${slug}`])),
+    },
+  }
+}
+
+export default async function BlogPost({ params }: Props) {
+  const { locale, slug } = await params
+  if (!i18n.isLocale(locale)) notFound()
+  const post = await getPost(locale, slug)
+  if (!post) notFound()
+  return (
+    <article>
+      <h1>{post.title}</h1>
+      <div>{post.excerpt}</div>
+    </article>
+  )
+}
+--- short
+// lib/i18n.ts
+export const locales = ['en', 'vi', 'ja'] as const
+export const isLocale = (v: string) => (locales as readonly string[]).includes(v)
+
+// app/[locale]/layout.tsx
+import { notFound } from 'next/navigation'
+import * as i18n from '@/lib/i18n'
+
+async function Layout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
+  if (!i18n.isLocale((await params).locale)) notFound()
+  return <html lang={(await params).locale}><body>{children}</body></html>
+}
+export const localeLayout = Layout
+
+// app/[locale]/blog/[slug]/page.tsx
+import type { Metadata } from 'next'
+import { cache } from 'react'
+import { getPost as fetchPost, getAllSlugs } from '@/lib/blog'
+
+const getPost = cache(fetchPost)
+
+export async function generateStaticParams() {
+  const slugs = await getAllSlugs()
+  return i18n.locales.flatMap(locale => slugs.map(slug => ({ locale, slug })))
+}
+
+type Props = { params: Promise<{ locale: string; slug: string }> }
+
+async function load({ params }: Props) {
+  const { locale, slug } = await params
+  const post = i18n.isLocale(locale) ? await getPost(locale, slug) : null
+  if (!post) notFound()
+  return { locale, slug, post }
+}
+
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const { locale, slug, post } = await load(props)
+  const url = (l: string) => `https://example.com/${l}/blog/${slug}`
+  return {
+    title: post.title,
+    openGraph: { title: post.title, locale, images: post.cover ? [post.cover] : undefined },
+    alternates: { canonical: url(locale), languages: Object.fromEntries(i18n.locales.map(l => [l, url(l)])) },
+  }
+}
+
+export default async function BlogPost(props: Props) {
+  const { post } = await load(props)
+  return (
+    <article>
+      <h1>{post.title}</h1>
+      <div>{post.excerpt}</div>
+    </article>
+  )
+}
+--- notes
+- [High] Nothing is prerendered per locale — `generateStaticParams` returns only `{ slug }`, the `locale` segment is missing · every localized post is rendered on demand, defeating the build-time requirement · return locale x slug pairs (and `locales.map` params from the `[locale]` layout).
+- [High] Metadata always uses English — `getPost('en', slug)` ignores the route locale · vi/ja pages get English titles and Open Graph data in search results · read `locale` from `params` and fetch that locale's post, shared with the page via React `cache`.
+- [High] Canonical and hreflang are wrong or missing — canonical is `/blog/<slug>` without the locale and there is no `alternates.languages` or `openGraph.locale` · search engines merge or mis-index the three languages · canonical must be `/${locale}/blog/${slug}` and `languages` must list en, vi, ja.
+- [High] Locale is never validated — `locales` is declared but unused, so `/xx/blog/foo` renders · unsupported locales should 404 · check with `isLocale` and call `notFound()` in the layout, page and metadata.
+- [Medium] Hardcoded `<html lang="en">` in a page — a page cannot own `html`/`body`, and screen readers announce Vietnamese and Japanese text as English · move them to `app/[locale]/layout.tsx` with `lang={locale}`.
+- [Low] Missing post and cover — metadata ignores a missing post and `images: [post?.cover]` can contain `undefined` · bad OG tags or a crash · `notFound()` for a missing post and omit `images` when there is no cover.
+- Tests: `/fr/blog/x` returns 404; build output lists all locale x slug pairs; `/vi/blog/x` head has Vietnamese title, canonical `/vi/blog/x`, three hreflang links and `<html lang="vi">`; a post published after build renders on first request.
+
+@@@ Next 15 Caching Migration
+--- code
+// lib/me.ts
+import { cookies } from 'next/headers'
+import { getUserFromToken } from '@/lib/auth'
+
+// Shared data layer: used by the route handler and by Server Components directly.
+export async function getCurrentUser() {
+  const token = (await cookies()).get('token')?.value
+  return getUserFromToken(token)
+}
+
+// app/api/me/route.ts
+import * as session from '@/lib/me'
+
+// Per-user data: never static, never shared-cached.
+export const dynamic = 'force-dynamic'
+
+export async function GET() {
+  const user = await session.getCurrentUser()
+  if (!user) {
+    return Response.json({ error: 'unauthorized' }, { status: 401, headers: { 'Cache-Control': 'private, no-store' } })
+  }
+  return Response.json(
+    { id: user.id, name: user.name, balance: user.balance },
+    { headers: { 'Cache-Control': 'private, no-store' } }
+  )
+}
+
+// app/rates/page.tsx
+async function getRates() {
+  // Next 15 no longer caches fetch by default: opt in, rates may be 1 hour old.
+  const res = await fetch('https://fx.example.com/v1/latest?base=USD', {
+    next: { revalidate: 3600, tags: ['fx-rates'] },
+  })
+  if (!res.ok) throw new Error(`FX provider failed: ${res.status}`)
+  const { rates } = await res.json()
+  return rates as Record<string, number>
+}
+
+export default async function RatesPage() {
+  const [rates, me] = await Promise.all([getRates(), session.getCurrentUser()])
+
+  return (
+    <main>
+      {me && <p>Hi {me.name}, your balance is {me.balance}</p>}
+      <ul>
+        {Object.entries(rates).map(([code, rate]) => (
+          <li key={code}>{code}: {String(rate)}</li>
+        ))}
+      </ul>
+    </main>
+  )
+}
+--- short
+// lib/me.ts
+import { cookies } from 'next/headers'
+import { getUserFromToken } from '@/lib/auth'
+
+export async function getCurrentUser() {
+  return getUserFromToken((await cookies()).get('token')?.value)
+}
+
+// app/api/me/route.ts
+export const dynamic = 'force-dynamic'
+
+export async function GET() {
+  const user = await getCurrentUser()
+  const headers = { 'Cache-Control': 'private, no-store' }
+  if (!user) return Response.json({ error: 'unauthorized' }, { status: 401, headers })
+  return Response.json({ id: user.id, name: user.name, balance: user.balance }, { headers })
+}
+
+// app/rates/page.tsx
+async function getRates() {
+  const res = await fetch('https://fx.example.com/v1/latest?base=USD', { next: { revalidate: 3600 } })
+  if (!res.ok) throw new Error('FX provider failed: ' + res.status)
+  return (await res.json()).rates as Record<string, number>
+}
+
+export default async function RatesPage() {
+  const [rates, me] = await Promise.all([getRates(), getCurrentUser()])
+  return (
+    <main>
+      {me && <p>Hi {me.name}, your balance is {me.balance}</p>}
+      <ul>
+        {Object.entries(rates).map(([code, rate]) => <li key={code}>{code}: {rate}</li>)}
+      </ul>
+    </main>
+  )
+}
+--- notes
+- [Critical] Per-user route is forced static — `dynamic = 'force-static'` with `revalidate = 300` makes `cookies()` empty or caches one response for everyone · one user's balance can be served to others, or all users look anonymous · remove both, keep the handler dynamic and send `Cache-Control: private, no-store`.
+- [High] Signed-out requests do not get 401 — the handler returns `{ id: undefined, ... }` with 200 · clients cannot tell logged-out from valid · return 401 when `getUserFromToken` finds no user.
+- [High] Server Component fetches its own API with `http://localhost:3000` and no cookies — extra network hop, breaks on other domains, and the user is always anonymous · call the shared data layer (`getCurrentUser`) directly from the page.
+- [High] FX call lost its cache in the Next 14 to 15 migration — `fetch` is no longer cached by default, so every page view hits the paid provider · opt in with `next: { revalidate: 3600 }` (or `use cache` with `cacheLife('hours')`) and a tag.
+- [Medium] Responses not checked — `res.json()` runs on error responses for both fetches · errors surface as confusing crashes or `undefined` rates · check `res.ok` and throw a clear error.
+- Tests: two users with different cookies get their own balances from `/api/me`; no cookie gives 401 with `private, no-store`; two page loads within an hour make one FX request; page works on a non-localhost host.
+
+@@@ Exam Leaderboard
+--- code
+type Attempt = { userId: string; score: number | null; submittedAt: string }
+type GradedAttempt = Attempt & { score: number }
+
+// Checks the same field the predicate claims to narrow.
+function isGraded(a: Attempt): a is GradedAttempt {
+  return a.score !== null
+}
+
+export function leaderboard(attempts: Attempt[], top: number) {
+  const graded = attempts.filter(isGraded)
+
+  // A score of 0 is valid, so only null is excluded; no graded attempts gives 0.
+  const average = graded.length
+    ? graded.reduce((sum, a) => sum + a.score, 0) / graded.length
+    : 0
+
+  // Highest score first; ties go to the earliest submission.
+  const ranked = graded
+    .sort((a, b) => b.score - a.score || Date.parse(a.submittedAt) - Date.parse(b.submittedAt))
+    .slice(0, top)
+
+  return { average, ranked }
+}
+--- short
+type Attempt = { userId: string; score: number | null; submittedAt: string }
+
+export function leaderboard(attempts: Attempt[], top: number) {
+  const graded = attempts.filter((a): a is Attempt & { score: number } => a.score !== null)
+  const average = graded.reduce((s, a) => s + a.score, 0) / (graded.length || 1)
+  const ranked = graded
+    .sort((a, b) => b.score - a.score || Date.parse(a.submittedAt) - Date.parse(b.submittedAt))
+    .slice(0, top)
+  return { average, ranked }
+}
+--- notes
+- [High] Valid zero scores are dropped from the average — `.filter(s => !!s)` is a truthiness check, so `0` is treated as ungraded · averages are inflated and students with 0 vanish · filter with `s !== null`.
+- [High] Type predicate checks the wrong field — `isGraded` tests `submittedAt !== ''` while claiming `score: number`, so ungraded attempts get through, are ranked, and `null` reaches the comparator (`b.score - a.score` becomes `NaN` or 0) · wrong or unstable ranking; user-defined predicates are as unsafe as a cast · test `a.score !== null` (or derive the predicate through TS 5.5 inference from a `!== null` check).
+- [Medium] Empty input gives `NaN` — `0 / 0` when there are no graded attempts · the UI shows NaN · return 0 when `graded.length` is 0.
+- [Medium] No tie-break — equal scores keep input order · ties are decided arbitrarily and unfairly · compare `Date.parse(submittedAt)` ascending as the secondary key.
+- Tests: scores `[0, 50, null]` average 25 and rank 50 then 0; all-null and empty arrays give average 0 and empty ranking; two 80s submitted at different times rank earliest first; `top` smaller than the count truncates.
+
+@@@ Region Order Summary
+--- code
+const REGIONS = ['us', 'eu', 'apac']
+
+export function regionSummary(orders) {
+  const summary = {}
+  const newestAt = {}
+  for (const region of [...REGIONS, 'other']) {
+    summary[region] = { count: 0, revenueCents: 0, latest: null }
+  }
+
+  // Single pass: the caller's array is never sorted or mutated.
+  for (const order of orders) {
+    const region = REGIONS.includes(order.region) ? order.region : 'other'
+    const bucket = summary[region]
+    bucket.count += 1
+    bucket.revenueCents += order.totalCents
+
+    // ISO strings cannot be subtracted, so compare parsed timestamps.
+    const createdAt = Date.parse(order.createdAt)
+    if (bucket.latest === null || createdAt > newestAt[region]) {
+      bucket.latest = order.id
+      newestAt[region] = createdAt
+    }
+  }
+  return summary
+}
+--- short
+const REGIONS = ['us', 'eu', 'apac']
+
+export function regionSummary(orders) {
+  const summary = {}, at = {}
+  for (const r of [...REGIONS, 'other']) summary[r] = { count: 0, revenueCents: 0, latest: null }
+  for (const o of orders) {
+    const r = REGIONS.includes(o.region) ? o.region : 'other', b = summary[r], t = Date.parse(o.createdAt)
+    b.count++
+    b.revenueCents += o.totalCents
+    if (b.latest === null || t > at[r]) [b.latest, at[r]] = [o.id, t]
+  }
+  return summary
+}
+--- notes
+- [High] Function crashes on every call — `Object.groupBy` returns a null-prototype object, so `groups.hasOwnProperty(region)` throws `TypeError` · the summary endpoint always fails · use `Object.hasOwn` / `Map.groupBy`, or aggregate in a single loop.
+- [High] Caller's array is reordered — `orders.sort(...)` sorts in place · other code reading `orders` sees a changed order, a hidden side effect · never sort the input; use `toSorted` or avoid sorting.
+- [High] Newest-order sort is meaningless — `b.createdAt - a.createdAt` subtracts ISO strings, giving `NaN` · `latest` is arbitrary, so reports show the wrong order · compare `Date.parse(createdAt)` values.
+- [Medium] Unknown regions are silently dropped — only `REGIONS` are iterated · revenue and counts disappear from totals · add an `other` bucket for everything outside the list.
+- Tests: input with a `null`-prototype group does not throw; orders array is identical before and after; newest order by ISO time wins in each region; an order in `latam` lands in `other`; empty input yields zeroed buckets with `latest: null`; identical timestamps give a deterministic ID.
+
+@@@ Route Permission Map
+--- code
+type Role = 'viewer' | 'editor' | 'admin'
+type Route = '/dashboard' | '/billing' | '/settings' | '/audit-log'
+
+// satisfies: forgetting a Route is now a compile-time error, and the policy is immutable.
+const ROUTE_ROLES = {
+  '/dashboard': ['viewer', 'editor', 'admin'],
+  '/billing': ['admin'],
+  '/settings': ['editor', 'admin'],
+  '/audit-log': ['admin'],
+} as const satisfies Record<Route, readonly Role[]>
+
+// Temporary grants live per session and never touch ROUTE_ROLES.
+const sessionGrants = new Map<string, Set<string>>()
+
+function isRoute(path: string): path is Route {
+  return Object.hasOwn(ROUTE_ROLES, path)
+}
+
+function normalize(path: string): string {
+  const clean = path.split(/[?#]/)[0].replace(/\/+$/, '')
+  return clean === '' ? '/' : clean
+}
+
+export function canAccess(role: Role, path: string, sessionId?: string): boolean {
+  const route = normalize(path)
+  if (!isRoute(route)) return false // unknown paths are denied
+  const allowed: readonly Role[] = ROUTE_ROLES[route]
+  return allowed.includes(role) || (!!sessionId && !!sessionGrants.get(sessionId)?.has(`${route}:${role}`))
+}
+
+export function grantTemporaryAccess(sessionId: string, path: Route, role: Role) {
+  const grants = sessionGrants.get(sessionId) ?? new Set<string>()
+  grants.add(`${path}:${role}`)
+  sessionGrants.set(sessionId, grants)
+}
+--- short
+type Role = 'viewer' | 'editor' | 'admin'
+type Route = '/dashboard' | '/billing' | '/settings' | '/audit-log'
+
+const ROUTE_ROLES = {
+  '/dashboard': ['viewer', 'editor', 'admin'],
+  '/billing': ['admin'],
+  '/settings': ['editor', 'admin'],
+  '/audit-log': ['admin'],
+} as const satisfies Record<Route, readonly Role[]>
+
+const grants = new Map<string, Set<string>>()
+
+export function canAccess(role: Role, path: string, sessionId?: string): boolean {
+  const route = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
+  if (!Object.hasOwn(ROUTE_ROLES, route)) return false
+  const allowed: readonly Role[] = ROUTE_ROLES[route as Route]
+  return allowed.includes(role) || !!grants.get(sessionId ?? '')?.has(route + ':' + role)
+}
+
+export function grantTemporaryAccess(sessionId: string, path: Route, role: Role) {
+  grants.set(sessionId, (grants.get(sessionId) ?? new Set()).add(path + ':' + role))
+}
+--- notes
+- [Critical] Audit log fails open — `/audit-log` is missing from `ROUTE_ROLES` and `if (!allowed) return true` grants access to everyone · every viewer can read the audit log · deny by default: unknown or unlisted paths return `false`.
+- [Critical] Temporary grant escalates all users — `grantTemporaryAccess` pushes into the shared module-level array · one grant changes the policy for every session until restart · keep grants per session (`Map<sessionId, Set>`) and make the policy `readonly`/`as const`.
+- [High] `as Record<Route, Role[]>` hides the missing key — the cast silences the compiler instead of forcing completeness · this is how the audit log slipped through · use `satisfies Record<Route, readonly Role[]>` so a missing route is a compile error.
+- [Medium] `path as Route` is an unchecked cast and the path is not normalized — `/billing?x=1` or `/billing/` misses the map · and with the old fail-open they got access · strip query/hash and trailing slashes, then narrow with an `Object.hasOwn` type guard.
+- Tests: `/audit-log` allowed for admin only; `/unknown` and `/constructor` denied; `/billing/?tab=1` behaves like `/billing`; a grant for session A does not affect session B or the base policy; removing a route key fails `tsc`.
+
+@@@ Multi-Currency Invoice Totals
+--- code
+export function invoiceTotals(lines, taxRate, currency, locale) {
+  let subtotalCents = 0
+  for (const { unitCents, quantity } of lines) {
+    if (!Number.isInteger(unitCents) || unitCents < 0 || !Number.isInteger(quantity) || quantity < 0) {
+      throw new RangeError('unitCents and quantity must be non-negative integers')
+    }
+    subtotalCents += unitCents * quantity // integer minor units, no floats
+  }
+  if (!Number.isFinite(taxRate) || taxRate < 0) throw new RangeError('invalid taxRate')
+
+  // Tax is rounded once, half up, on the subtotal; the total is an exact sum.
+  const taxCents = Math.round(subtotalCents * taxRate)
+  const totalCents = subtotalCents + taxCents
+
+  const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency })
+  const fractionDigits = formatter.resolvedOptions().maximumFractionDigits // JPY: 0, USD: 2
+  const label = formatter.format(totalCents / 10 ** fractionDigits)
+
+  return { subtotalCents, taxCents, totalCents, label }
+}
+--- short
+export function invoiceTotals(lines, taxRate, currency, locale) {
+  let subtotalCents = 0
+  for (const { unitCents: u, quantity: q } of lines) {
+    if (!Number.isInteger(u) || u < 0 || !Number.isInteger(q) || q < 0) throw new RangeError('invalid line')
+    subtotalCents += u * q
+  }
+  if (!(taxRate >= 0)) throw new RangeError('invalid taxRate')
+  const taxCents = Math.round(subtotalCents * taxRate)
+  const totalCents = subtotalCents + taxCents
+  const f = new Intl.NumberFormat(locale, { style: 'currency', currency })
+  return { subtotalCents, taxCents, totalCents, label: f.format(totalCents / 10 ** f.resolvedOptions().maximumFractionDigits) }
+}
+--- notes
+- [High] Floating-point money — prices are divided by 100 into decimal dollars, multiplied and summed as floats · `subtotalCents` and `taxCents` come back non-integer (for example `1010.0000000000001`) and totals drift · keep integer minor units throughout: `unitCents * quantity`.
+- [High] Total does not reconcile — tax is never rounded and only the total is rounded, so `totalCents` can differ from `subtotalCents + taxCents` by one cent · invoices and ledger disagree during accounting reconciliation · round tax once with `Math.round`, then `total = subtotal + tax`.
+- [High] Label ignores currency and locale — hardcoded `'$'` and `toFixed(2)` print wrong symbols and show `1234.00` for JPY · customers see incorrect amounts · use `Intl.NumberFormat(locale, { style: 'currency', currency })` and divide by `10 ** maximumFractionDigits` from `resolvedOptions()`.
+- [Medium] No input validation — non-integer or negative `unitCents`/`quantity` and bad rates flow through silently · corrupted totals · throw `RangeError` unless values are non-negative integers and `taxRate` is a finite non-negative number.
+- Tests: three lines of `10` cents at 7% tax satisfy `totalCents === subtotalCents + taxCents` with integer results; `0.1 + 0.2`-style prices stay exact; JPY `1000` renders as `¥1,000` (no decimals); `de-DE` EUR uses the locale format; empty lines give zeros; `quantity: 1.5` throws.
+
+@@@ Feature Flag Rollout Check
+--- code
+type Flag = { enabled: boolean; rolloutPercent: number; allowList: string[] }
+
+declare function loadFlags(): Record<string, Flag>
+const flags: Record<string, Flag> = loadFlags()
+
+// Stable bucket 0..99. `>>> 0` keeps the hash unsigned so `%` is never negative.
+function bucket(userId: string, key: string): number {
+  let h = 0
+  for (const ch of userId + ':' + key) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0
+  return h % 100
+}
+
+export function isEnabled(key: string, userId: string): boolean {
+  // Own keys only: "constructor" or "toString" must not resolve to inherited values.
+  const flag: Flag | undefined = Object.hasOwn(flags, key) ? flags[key] : undefined
+  if (!flag || !flag.enabled) return false // unknown key or kill switch: off for everyone
+  if (flag.allowList.includes(userId)) return true
+  return bucket(userId, key) < flag.rolloutPercent // 0 = nobody, 100 = everybody
+}
+
+export function enabledFlags(userId: string): string[] {
+  return Object.keys(flags).filter(k => isEnabled(k, userId))
+}
+--- short
+type Flag = { enabled: boolean; rolloutPercent: number; allowList: string[] }
+
+declare function loadFlags(): Record<string, Flag>
+const flags = loadFlags()
+
+function bucket(userId: string, key: string): number {
+  let h = 0
+  for (const c of userId + ':' + key) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0
+  return h % 100
+}
+
+export function isEnabled(key: string, userId: string): boolean {
+  const f: Flag | undefined = Object.hasOwn(flags, key) ? flags[key] : undefined
+  return !!f && f.enabled && (f.allowList.includes(userId) || bucket(userId, key) < f.rolloutPercent)
+}
+
+export const enabledFlags = (userId: string): string[] => Object.keys(flags).filter(k => isEnabled(k, userId))
+--- notes
+- [Critical] Kill switch does not work — the allow list is checked before `flag.enabled`, so allow-listed users keep a disabled flag · during an incident the feature cannot be turned off for everyone · check `enabled` first and return `false`.
+- [High] Unknown keys throw — `flags[key]` is typed `Flag` but is `undefined` at runtime, so `flag.allowList` throws `TypeError` · a typo or stale client key takes the request down · enable `noUncheckedIndexedAccess`, guard the lookup and return `false`.
+- [High] Negative buckets — `(h * 31 + code) | 0` can go negative and `h % 100` then yields negative numbers · those users are always "in rollout" even at low percentages · use `Math.imul` with `>>> 0` to keep the hash unsigned.
+- [Medium] Off-by-one boundary — `bucket <= rolloutPercent` enables bucket 0 at 0% and 101 buckets overall · "0 means nobody" is violated · use `<`.
+- [Low] Plain-object lookup exposes inherited keys such as `constructor` or `toString` · garbage objects are treated as flags · use `Object.hasOwn` or a `Map`.
+- Tests: unknown key and `"constructor"` return false; disabled flag with the user on the allow list returns false; `rolloutPercent` 0 enables nobody and 100 enables everybody over many ids; the bucket is within 0-99 and stable for strings with large hashes.
+
+@@@ Search Box Debounce
+--- code
+export function debounce(fn, wait) {
+  let timer
+  function debounced(...args) {
+    // Trailing edge: every call restarts the timer so the latest input wins.
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = undefined
+      fn.apply(this, args) // preserve `this` and spread the original arguments
+    }, wait)
+  }
+  debounced.cancel = () => {
+    clearTimeout(timer)
+    timer = undefined
+  }
+  return debounced
+}
+
+export class SearchBox {
+  constructor(input, api) {
+    this.input = input
+    this.api = api
+    this.lastQuery = ''
+    // Keep one stable reference so the listener can be removed later.
+    this.handler = debounce(this.onInput.bind(this), 300)
+    input.addEventListener('input', this.handler)
+  }
+
+  onInput(event) {
+    this.lastQuery = event.target.value
+    this.api.search(this.lastQuery)
+  }
+
+  destroy() {
+    this.input.removeEventListener('input', this.handler)
+    this.handler.cancel() // no search after destroy
+  }
+}
+--- short
+export function debounce(fn, wait) {
+  let timer
+  const debounced = function (...args) {
+    clearTimeout(timer)
+    timer = setTimeout(() => fn.apply(this, args), wait)
+  }
+  debounced.cancel = () => clearTimeout(timer)
+  return debounced
+}
+
+export class SearchBox {
+  constructor(input, api) {
+    this.input = input
+    this.api = api
+    this.lastQuery = ''
+    this.handler = debounce(this.onInput.bind(this), 300)
+    input.addEventListener('input', this.handler)
+  }
+
+  onInput(event) {
+    this.api.search((this.lastQuery = event.target.value))
+  }
+
+  destroy() {
+    this.input.removeEventListener('input', this.handler)
+    this.handler.cancel()
+  }
+}
+--- notes
+- [High] Not a debounce — `if (timer) return` ignores calls while a timer is pending, so the first keystroke is used and the latest is dropped · search runs with stale text instead of the final query · clear and restart the timer on every call.
+- [High] Arguments are wrapped in an array — `fn(args)` passes `[event]` instead of `event` · `event.target` is `undefined` and the handler throws · call `fn.apply(this, args)`.
+- [High] `this` is lost twice — `this.onInput` is passed unbound, and the helper calls `fn` without `apply` · `this.api` is `undefined` · bind the method (or use an arrow) and preserve `this` inside the helper.
+- [High] Listener is never removed — `removeEventListener('input', this.onInput)` uses a different function than the debounced wrapper · the destroyed box keeps handling input and leaks memory · store the debounced handler and remove that reference (or use an `AbortController` signal).
+- [Medium] No cancel — a pending timer still fires after `destroy()` and calls the API · stray requests and errors on torn-down UI · expose `debounced.cancel()` and call it in `destroy()`.
+- Tests: with fake timers type "a", "ab", "abc" within 300 ms and assert one `api.search('abc')` call; `this` and arguments reach the wrapped function; after `destroy()` neither a pending nor a new input event triggers a search.
+
+@@@ Subscription Access Switch
+--- code
+type Subscription =
+  | { status: 'trialing'; trialEndsAt: Date }
+  | { status: 'active'; renewsAt: Date; seats: number }
+  | { status: 'past_due'; graceEndsAt: Date }
+  | { status: 'canceled'; endedAt: Date }
+  | { status: 'paused'; resumesAt: Date }
+
+export function canUsePremium(sub: Subscription, now: Date): boolean {
+  const t = now.getTime()
+  // All end timestamps are exclusive: access stops at exactly that instant.
+  switch (sub.status) {
+    case 'trialing':
+      return t < sub.trialEndsAt.getTime()
+    case 'active':
+      return true
+    case 'past_due':
+      return t < sub.graceEndsAt.getTime()
+    case 'canceled':
+      return t < sub.endedAt.getTime()
+    case 'paused':
+      return false
+    default: {
+      // Adding a status to the union makes this a compile error until handled.
+      const unhandled: never = sub
+      return unhandled
+    }
+  }
+}
+
+export function seatCount(sub: Subscription): number {
+  return sub.status === 'active' ? sub.seats : 1
+}
+--- short
+type Subscription =
+  | { status: 'trialing'; trialEndsAt: Date }
+  | { status: 'active'; renewsAt: Date; seats: number }
+  | { status: 'past_due'; graceEndsAt: Date }
+  | { status: 'canceled'; endedAt: Date }
+  | { status: 'paused'; resumesAt: Date }
+
+export function canUsePremium(sub: Subscription, now: Date): boolean {
+  switch (sub.status) {
+    case 'trialing': return now < sub.trialEndsAt
+    case 'active': return true
+    case 'past_due': return now < sub.graceEndsAt
+    case 'canceled': return now < sub.endedAt
+    case 'paused': return false
+    default: return sub satisfies never
+  }
+}
+
+export const seatCount = (sub: Subscription): number => (sub.status === 'active' ? sub.seats : 1)
+--- notes
+- [High] Paused users get premium — `default: return true` catches `paused`, so a paused subscription has full access · revenue leakage · handle `paused` explicitly and return `false`.
+- [High] Canceled users lose access immediately — `(sub as any).renewsAt` does not exist on `canceled`, so `now < undefined` is `false` · paying customers who canceled lose time they paid for and open support tickets · use `sub.endedAt`; discriminated narrowing needs no `as any`.
+- [High] New statuses silently get access — the permissive `default` has no exhaustiveness check · a future status is granted premium by accident · assign `sub` to `never` in `default` so adding a status fails compilation.
+- [Medium] `past_due` end is inclusive — `now <= sub.graceEndsAt` · access lasts one instant too long, violating the exclusive end · use `<` (compare `getTime()` values when equality matters).
+- [Medium] `seatCount` casts around the union — `(sub as { seats: number }).seats ?? 1` bypasses narrowing · reading non-active shapes hides bugs · return `sub.status === 'active' ? sub.seats : 1`.
+- Tests: paused returns false; canceled is true before and false at exactly `endedAt`; past_due is false at exactly `graceEndsAt`; trialing is false at `trialEndsAt`; adding `'unpaid'` to the union fails `tsc`; `seatCount` of a trialing sub is 1.
+
+@@@ Coupon Code Validation
+--- code
+// No `g` flag (stateful lastIndex) and no nested quantifier (ReDoS): groups are separated by one hyphen.
+const CODE_PATTERN = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/i
+
+const normalize = raw => (typeof raw === 'string' ? raw.trim().toUpperCase() : '')
+
+// Length is checked first, so the regex only ever sees at most 20 characters.
+function isValidCoupon(code) {
+  return code.length >= 4 && code.length <= 20 && CODE_PATTERN.test(code)
+}
+
+export function validateCoupons(codes) {
+  const valid = []
+  const rejected = []
+  for (const raw of codes) {
+    const code = normalize(raw)
+    if (isValidCoupon(code)) valid.push(code)
+    else rejected.push(raw)
+  }
+  return { valid, rejected }
+}
+
+export function applyCoupon(cart, rawCode) {
+  const code = normalize(rawCode)
+  if (!isValidCoupon(code)) throw new Error('Invalid coupon')
+  if (cart.coupons.includes(code)) throw new Error('Coupon already applied')
+  return { ...cart, coupons: [...cart.coupons, code] } // new cart, input not mutated
+}
+--- short
+const CODE_PATTERN = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/
+const norm = raw => (typeof raw === 'string' ? raw.trim().toUpperCase() : '')
+const ok = c => c.length >= 4 && c.length <= 20 && CODE_PATTERN.test(c)
+
+export function validateCoupons(codes) {
+  const valid = [], rejected = []
+  for (const raw of codes) (ok(norm(raw)) ? valid.push(norm(raw)) : rejected.push(raw))
+  return { valid, rejected }
+}
+
+export function applyCoupon(cart, raw) {
+  const code = norm(raw)
+  if (!ok(code)) throw new Error('Invalid coupon')
+  if (cart.coupons.includes(code)) throw new Error('Coupon already applied')
+  return { ...cart, coupons: [...cart.coupons, code] }
+}
+--- notes
+- [High] ReDoS on a public form — `^([A-Z0-9]+-?)+$` nests quantifiers, so a long near-match like `AAAA...!` backtracks exponentially · one request can pin a CPU and take the service down · use `^[A-Z0-9]+(?:-[A-Z0-9]+)*$` and check length before running the regex.
+- [High] Stateful `g` flag — `CODE_PATTERN.test` advances `lastIndex` on a shared regex, so the same valid code passes, then fails, then passes · customers get random "invalid coupon" errors · remove the `g` flag.
+- [Medium] Wrong rules — no 4 to 20 length limit, a trailing hyphen is accepted, and `applyCoupon` neither trims nor handles case consistently · invalid codes reach pricing · normalize (`trim`, `toUpperCase`) and validate length plus pattern in one helper.
+- [Medium] Duplicates and mutation — `applyCoupon` pushes onto `cart.coupons` without checking and mutates the caller's cart · the same code can discount twice · reject codes already present and return a new cart.
+- [Low] `validateCoupons` returns the trimmed original instead of the uppercase stored form · inconsistent values downstream · push the normalized code.
+- Tests: the same valid code validated 3 times passes every time; `AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!` returns quickly; `abc`, 21 chars, `AB--CD`, `ABCD-` are rejected; ` ab12-cd ` is stored as `AB12-CD`; applying it twice throws and leaves the original cart untouched.
+
+@@@ Payouts Under Type Stripping
+--- code
+import express from 'express'
+import type { Ledger } from './ledger.ts'
+
+// A const object plus a union replaces `enum`: erasable, and persisted as stable strings.
+export const PAYOUT_STATUS = {
+  Pending: 'pending',
+  Sent: 'sent',
+  Failed: 'failed',
+} as const
+export type PayoutStatus = (typeof PAYOUT_STATUS)[keyof typeof PAYOUT_STATUS]
+
+// Plain module exports replace the runtime `namespace`.
+export const PLATFORM_BPS = 250
+
+// 2.5% of gross rounded half up to whole cents, using integer math only.
+export function platformFee(grossCents: number): number {
+  return Math.floor((grossCents * PLATFORM_BPS + 5000) / 10000)
+}
+
+export class PayoutService {
+  // Explicit fields: constructor parameter properties are not erasable.
+  private readonly ledger: Ledger
+  private readonly currency: string
+
+  constructor(ledger: Ledger, currency = 'USD') {
+    this.ledger = ledger
+    this.currency = currency
+  }
+
+  async create(sellerId: string, grossCents: number) {
+    if (!Number.isSafeInteger(grossCents) || grossCents <= 0) {
+      throw new RangeError('grossCents must be a positive integer')
+    }
+    const payout = {
+      sellerId,
+      netCents: grossCents - platformFee(grossCents),
+      status: PAYOUT_STATUS.Pending,
+      currency: this.currency,
+    }
+    await this.ledger.insert(payout)
+    return payout
+  }
+}
+
+export const router = express.Router()
+--- short
+import express from 'express'
+import type { Ledger } from './ledger.ts'
+
+export const PAYOUT_STATUS = { Pending: 'pending', Sent: 'sent', Failed: 'failed' } as const
+export type PayoutStatus = (typeof PAYOUT_STATUS)[keyof typeof PAYOUT_STATUS]
+
+export const PLATFORM_BPS = 250
+export const platformFee = (gross: number) => Math.floor((gross * PLATFORM_BPS + 5000) / 10000)
+
+export class PayoutService {
+  private readonly ledger: Ledger
+  private readonly currency: string
+
+  constructor(ledger: Ledger, currency = 'USD') {
+    this.ledger = ledger
+    this.currency = currency
+  }
+
+  async create(sellerId: string, grossCents: number) {
+    if (!Number.isSafeInteger(grossCents) || grossCents <= 0) throw new RangeError('grossCents must be a positive integer')
+    const payout = { sellerId, netCents: grossCents - platformFee(grossCents), status: PAYOUT_STATUS.Pending, currency: this.currency }
+    await this.ledger.insert(payout)
+    return payout
+  }
+}
+
+export const router = express.Router()
+--- notes
+- [Critical] Non-erasable syntax under type stripping — `enum`, a `namespace` with runtime values, constructor parameter properties and `import express = require(...)` all need code generation · Node's type stripping rejects the file and `erasableSyntaxOnly` fails the build, so the service will not start · use a string-literal union with an `as const` object, plain module exports, explicit fields assigned in the constructor, and an ESM `import`.
+- [High] Numeric enum is persisted — `Pending, Sent, Failed` are stored as `0, 1, 2` · inserting or reordering a member silently changes the meaning of stored ledger history · persist stable strings (`'pending'`, `'sent'`, `'failed'`) and migrate old rows with a backfill (`0 -> pending`, `1 -> sent`, `2 -> failed`) before deploy.
+- [High] Fee produces fractional cents — `amount * 250 / 10000` returns values like `12.5`, so `netCents` is non-integer · ledger totals and bank transfers will not match · compute with integer math and round half up, for example `Math.floor((gross * 250 + 5000) / 10000)`.
+- [High] No input validation — `grossCents` may be zero, negative, fractional or `NaN` · bad payouts can be recorded · reject anything that is not a positive safe integer.
+- [Medium] `Ledger` is used as a type only — with `verbatimModuleSyntax` a plain `import { Ledger }` is kept at runtime and fails to resolve · crash at startup · use `import type { Ledger }` (with the `.ts` extension for relative imports under Node).
+- Tests: gross `1`, `20`, `21`, `1000` give fees `0`, `1`, `1`, `25` and integer net; `0`, `-5`, `1.5`, `NaN` throw; stored status is the string `'pending'`; `node service.ts` starts without transform errors and `tsc --noEmit` passes with `erasableSyntaxOnly`.

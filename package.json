@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node test.cjs",
     "start": "node launch.cjs",
-    "test:lessons": "node lessons.test.cjs && node context.test.cjs"
+    "test:lessons": "node lessons.test.cjs && node context.test.cjs && node results.test.cjs",
+    "test:reference": "node reference.test.cjs"
   },
   "keywords": [],
   "author": "",

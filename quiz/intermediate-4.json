@@ -1,0 +1,670 @@
+{
+ "id": "intermediate-4",
+ "level": "intermediate",
+ "number": 4,
+ "questions": [
+  {
+   "type": "output",
+   "topic": "typescript",
+   "q": {
+    "vi": "Đoạn code TypeScript này in ra gì?",
+    "en": "What does this TypeScript code log?"
+   },
+   "code": "enum Dir { Up = 1, Down, Left }\nconsole.log(Dir.Left, Dir[1]);",
+   "options": [
+    {
+     "vi": "`2 Up`",
+     "en": "`2 Up`"
+    },
+    {
+     "vi": "`3 1`",
+     "en": "`3 1`"
+    },
+    {
+     "vi": "`3 Up`",
+     "en": "`3 Up`"
+    },
+    {
+     "vi": "`Left Up`",
+     "en": "`Left Up`"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Enum số bắt đầu từ `Up = 1`, các thành viên sau tự tăng: `Down = 2`, `Left = 3`. Enum số còn có ánh xạ ngược, nên `Dir[1]` trả về tên `\"Up\"`. Do đó kết quả là `3 Up`. Ánh xạ ngược này chỉ có ở enum số, không có ở enum chuỗi.",
+    "en": "The numeric enum starts at `Up = 1` and later members auto-increment: `Down = 2`, `Left = 3`. Numeric enums also have a reverse mapping, so `Dir[1]` returns the name `\"Up\"`, giving `3 Up`. This reverse mapping exists only for numeric enums, not string enums."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "css",
+   "q": {
+    "vi": "`.modal` có `z-index: 9999` nhưng vẫn nằm dưới `header` có `z-index: 10`. Vì sao?",
+    "en": "`.modal` has `z-index: 9999` but still renders below the `header` that has `z-index: 10`. Why?"
+   },
+   "code": ".page {\n  position: relative;\n  z-index: 1;\n}\n.modal {\n  position: fixed;\n  z-index: 9999;\n}\nheader {\n  position: sticky;\n  z-index: 10;\n}\n/* .modal is inside .page; header is a sibling of .page */",
+   "options": [
+    {
+     "vi": "Giá trị z-index bị giới hạn tối đa 999 nên 9999 bị bỏ qua",
+     "en": "z-index is capped at 999 so 9999 is ignored"
+    },
+    {
+     "vi": "`position: fixed` không chịu ảnh hưởng của z-index",
+     "en": "`position: fixed` is not affected by z-index"
+    },
+    {
+     "vi": "Cần thêm `!important` vào z-index để thắng header",
+     "en": "`!important` is needed on z-index to beat the header"
+    },
+    {
+     "vi": "`.page` tạo stacking context với z-index 1, nên modal chỉ được so sánh bên trong đó và cả `.page` nằm dưới header",
+     "en": "`.page` creates a stacking context at z-index 1, so the modal is only compared inside it and the whole `.page` sits below the header"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "z-index chỉ có ý nghĩa trong cùng một stacking context. `.page` (position + z-index) tạo ra context riêng ở mức 1, nên mọi thứ bên trong, kể cả modal 9999, bị coi như một khối ở mức 1 và thua header ở mức 10. Cách sửa là đưa modal ra ngoài (portal) hoặc bỏ z-index khỏi `.page`.",
+    "en": "z-index only matters within one stacking context. `.page` (positioned with a z-index) forms its own context at level 1, so everything inside it, even the 9999 modal, is treated as one block at level 1 and loses to the header at level 10. Fix it by moving the modal out (a portal) or removing the z-index from `.page`."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "react",
+   "q": {
+    "vi": "Sau đúng một lần bấm, nút hiển thị số nào?",
+    "en": "After exactly one click, which number does the button show?"
+   },
+   "code": "function Counter() {\n  const [n, setN] = useState(0);\n\n  function handleClick() {\n    setN(n + 1);\n    setN(n + 1);\n    setN(prev => prev + 1);\n  }\n\n  return <button onClick={handleClick}>{n}</button>;\n}",
+   "options": [
+    {
+     "vi": "`1`",
+     "en": "`1`"
+    },
+    {
+     "vi": "`2`",
+     "en": "`2`"
+    },
+    {
+     "vi": "`3`",
+     "en": "`3`"
+    },
+    {
+     "vi": "`0`",
+     "en": "`0`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Trong lần render này `n` là 0 nên hai lệnh đầu đều là `setN(1)`. Lệnh thứ ba là hàm cập nhật, nhận giá trị đang chờ xử lý (1) và trả về 2, nên kết quả là 2. Nếu cả ba đều dùng `n + 1` thì kết quả chỉ là 1; kết quả 3 chỉ đúng khi cả ba đều là hàm cập nhật.",
+    "en": "In this render `n` is 0, so the first two calls are both `setN(1)`. The third is an updater function that receives the queued value (1) and returns 2, so the result is 2. If all three used `n + 1` the result would be 1; 3 would only happen if all three were updater functions."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "typescript",
+   "q": {
+    "vi": "Dùng `as const` trên một object literal cũng đóng băng object đó lúc chạy, giống như `Object.freeze`.",
+    "en": "Using `as const` on an object literal also freezes the object at runtime, just like `Object.freeze`."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Sai. `as const` chỉ là chỉ thị cho trình biên dịch: nó thu hẹp kiểu thành literal và đánh dấu thuộc tính `readonly`, rồi bị xóa khi ra JavaScript. Muốn chặn sửa đổi lúc chạy vẫn cần `Object.freeze` (và nó chỉ đóng băng nông).",
+    "en": "False. `as const` is only a compiler directive: it narrows types to literals and marks properties `readonly`, then it is erased in the emitted JavaScript. To block mutation at runtime you still need `Object.freeze` (which is only shallow)."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "micro-frontend",
+   "q": {
+    "vi": "Cách nào cho phép hai micro-frontend giao tiếp với độ ràng buộc (coupling) thấp nhất?",
+    "en": "Which approach lets two micro-frontends communicate with the lowest coupling?"
+   },
+   "options": [
+    {
+     "vi": "Import trực tiếp các module nội bộ của micro-frontend kia",
+     "en": "Import the other micro-frontend's internal modules directly"
+    },
+    {
+     "vi": "Cùng đọc và ghi vào một object toàn cục có thể thay đổi tự do",
+     "en": "Read and write a freely mutable shared global object"
+    },
+    {
+     "vi": "Phát và lắng nghe `CustomEvent` trên `window` theo một hợp đồng (contract) đã thống nhất",
+     "en": "Dispatch and listen to `CustomEvent`s on `window` following an agreed contract"
+    },
+    {
+     "vi": "Dùng chung instance Redux store do một micro-frontend sở hữu",
+     "en": "Share a Redux store instance owned by one of the micro-frontends"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Sự kiện trình duyệt biến việc giao tiếp thành thông điệp: bên gửi không cần biết bên nhận, chỉ cần tuân thủ schema của event. Import nội bộ hay dùng chung store/biến toàn cục khiến các team phụ thuộc vào cấu trúc bên trong của nhau, làm mất lợi thế triển khai độc lập.",
+    "en": "Browser events turn communication into messages: the sender does not need to know the receiver and only has to respect the event's schema. Importing internals or sharing a store or global variable makes teams depend on each other's internal structure, which destroys the benefit of independent deployment."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "performance",
+   "q": {
+    "vi": "Những thay đổi nào có thể cải thiện INP (Interaction to Next Paint)? Chọn tất cả đáp án đúng. (Select all that apply.)",
+    "en": "Which changes can improve INP (Interaction to Next Paint)? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "Thêm `fetchpriority=\"high\"` cho ảnh hero",
+     "en": "Add `fetchpriority=\"high\"` to the hero image"
+    },
+    {
+     "vi": "Chia các task dài thành nhiều phần nhỏ và nhường main thread",
+     "en": "Break long tasks into smaller chunks and yield to the main thread"
+    },
+    {
+     "vi": "Đánh dấu cập nhật không khẩn cấp bằng `startTransition`",
+     "en": "Mark non-urgent updates with `startTransition`"
+    },
+    {
+     "vi": "Khai báo `width` và `height` cho mọi ảnh",
+     "en": "Declare `width` and `height` on every image"
+    },
+    {
+     "vi": "Chuyển tính toán nặng sang Web Worker",
+     "en": "Move heavy computation into a Web Worker"
+    }
+   ],
+   "answer": [
+    1,
+    2,
+    4
+   ],
+   "explain": {
+    "vi": "INP đo độ trễ từ lúc người dùng tương tác đến khi frame kế tiếp được vẽ, nên mọi thứ giải phóng main thread đều giúp: chia task dài, `startTransition` để ưu tiên input, và Web Worker. `fetchpriority` ảnh hero nhắm vào LCP, còn `width`/`height` ảnh nhắm vào CLS.",
+    "en": "INP measures the delay from a user interaction to the next painted frame, so anything that frees the main thread helps: splitting long tasks, `startTransition` to prioritise input, and Web Workers. `fetchpriority` on the hero image targets LCP, and image `width`/`height` target CLS."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "react",
+   "q": {
+    "vi": "Một Provider được viết `<ThemeContext.Provider value={{ theme, toggle }}>` với object tạo ngay trong lúc render. Hệ quả thực tế là gì?",
+    "en": "A provider is written as `<ThemeContext.Provider value={{ theme, toggle }}>` with the object created during render. What is the practical consequence?"
+   },
+   "options": [
+    {
+     "vi": "Context không bao giờ cập nhật vì mỗi lần value là một object mới",
+     "en": "Context never updates because each value is a brand new object"
+    },
+    {
+     "vi": "React ném lỗi khi `value` của Provider là một object literal",
+     "en": "React throws an error when a provider's `value` is an object literal"
+    },
+    {
+     "vi": "Mỗi lần component chứa Provider render, object mới có tham chiếu khác nên mọi consumer render lại; có thể bọc value bằng `useMemo`",
+     "en": "Each time the provider's parent renders, the new object has a different identity so every consumer re-renders; wrapping the value in `useMemo` avoids it"
+    },
+    {
+     "vi": "Chỉ những consumer thật sự đọc `theme` mới render lại, nhờ selector tự động",
+     "en": "Only consumers that actually read `theme` re-render, thanks to automatic selectors"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "React so sánh `value` của Provider bằng `Object.is`. Object literal mới mỗi lần render nghĩa là tham chiếu luôn khác, nên mọi component gọi `useContext` đều render lại dù nội dung không đổi. `useMemo` giữ tham chiếu ổn định. Context không có selector tự động, và không có lỗi nào được ném ra.",
+    "en": "React compares a provider's `value` with `Object.is`. A fresh object literal each render always has a new identity, so every component calling `useContext` re-renders even if the contents are unchanged. `useMemo` keeps the reference stable. Context has no automatic selectors, and no error is thrown."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "seo",
+   "q": {
+    "vi": "Chặn một URL trong `robots.txt` đảm bảo URL đó sẽ không bao giờ xuất hiện trong kết quả tìm kiếm.",
+    "en": "Blocking a URL in `robots.txt` guarantees that the URL will never appear in search results."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Sai. `robots.txt` chỉ ngăn crawler tải trang; nếu có trang khác trỏ link tới, URL vẫn có thể được lập chỉ mục (không kèm mô tả). Để loại khỏi kết quả, hãy dùng `noindex` và cho phép crawl để bot đọc được chỉ thị đó.",
+    "en": "False. `robots.txt` only stops crawlers from fetching the page; if other pages link to it, the bare URL can still be indexed (without a snippet). To keep it out of results, use `noindex` and allow crawling so the bot can read that directive."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "css",
+   "q": {
+    "vi": "Phần tử nào đổi màu chữ, và thành màu gì?",
+    "en": "Which elements change text colour, and to what?"
+   },
+   "code": "<div class=\"box\">\n  <p>One</p>\n  <span>Two</span>\n  <p>Three</p>\n</div>\n<style>\n  .box p:nth-child(2) { color: red; }\n  .box p:nth-of-type(2) { color: blue; }\n</style>",
+   "options": [
+    {
+     "vi": "Chỉ `Three` có màu xanh dương, không phần tử nào màu đỏ",
+     "en": "Only `Three` turns blue and nothing turns red"
+    },
+    {
+     "vi": "`One` màu đỏ và `Three` màu xanh dương",
+     "en": "`One` turns red and `Three` turns blue"
+    },
+    {
+     "vi": "`Two` màu đỏ và `Three` màu xanh dương",
+     "en": "`Two` turns red and `Three` turns blue"
+    },
+    {
+     "vi": "Không phần tử nào đổi màu",
+     "en": "No element changes colour"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "`p:nth-child(2)` yêu cầu phần tử vừa là `<p>` vừa là con thứ hai của cha; con thứ hai là `<span>`, nên không khớp. `p:nth-of-type(2)` đếm riêng trong các thẻ `<p>`, tức `<p>Three</p>` là thẻ `p` thứ hai nên được tô xanh dương.",
+    "en": "`p:nth-child(2)` requires the element to be a `<p>` and also the second child of its parent; the second child is the `<span>`, so nothing matches. `p:nth-of-type(2)` counts only among `<p>` siblings, so `<p>Three</p>` is the second `p` and turns blue."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "state-management",
+   "q": {
+    "vi": "Trong TanStack Query v5, tùy chọn `gcTime` điều khiển điều gì?",
+    "en": "In TanStack Query v5, what does the `gcTime` option control?"
+   },
+   "options": [
+    {
+     "vi": "Thời gian dữ liệu được coi là còn mới và không cần fetch lại",
+     "en": "How long data is considered fresh and does not need refetching"
+    },
+    {
+     "vi": "Thời gian một cache entry không còn observer nào được giữ lại trước khi bị dọn (garbage collect)",
+     "en": "How long a cache entry with no active observers is kept before it is garbage collected"
+    },
+    {
+     "vi": "Khoảng thời gian giữa hai lần tự động refetch theo chu kỳ",
+     "en": "The interval between automatic periodic refetches"
+    },
+    {
+     "vi": "Số lần thử lại tối đa khi request thất bại",
+     "en": "The maximum number of retries when a request fails"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "`gcTime` (trước đây là `cacheTime`) mặc định 5 phút: sau khi query không còn component nào dùng, dữ liệu vẫn nằm trong cache chừng đó thời gian để hiện ngay khi quay lại. Độ mới của dữ liệu do `staleTime` quyết định, refetch theo chu kỳ dùng `refetchInterval`, còn thử lại dùng `retry`.",
+    "en": "`gcTime` (formerly `cacheTime`) defaults to 5 minutes: after no component uses a query any more, its data stays in the cache for that long so it can show instantly on return. Freshness is decided by `staleTime`, periodic refetching uses `refetchInterval`, and retries use `retry`."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "nextjs",
+   "q": {
+    "vi": "Những thứ nào dưới đây yêu cầu component phải là Client Component (`'use client'`)? Chọn tất cả đáp án đúng. (Select all that apply.)",
+    "en": "Which of the following require the component to be a Client Component (`'use client'`)? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "Query cơ sở dữ liệu trực tiếp trong một component `async`",
+     "en": "Querying a database directly inside an `async` component"
+    },
+    {
+     "vi": "Gọi `useState`",
+     "en": "Calling `useState`"
+    },
+    {
+     "vi": "Gắn trình xử lý `onClick` lên một nút",
+     "en": "Attaching an `onClick` handler to a button"
+    },
+    {
+     "vi": "Gọi `useEffect`",
+     "en": "Calling `useEffect`"
+    },
+    {
+     "vi": "Đọc cookie của request bằng `cookies()`",
+     "en": "Reading request cookies with `cookies()`"
+    }
+   ],
+   "answer": [
+    1,
+    2,
+    3
+   ],
+   "explain": {
+    "vi": "State, effect và event handler chỉ tồn tại ở phía trình duyệt nên cần `'use client'`. Ngược lại, truy vấn DB trong component `async` và đọc `cookies()` là việc của Server Component; đặt chúng vào Client Component là không thể hoặc làm lộ code máy chủ.",
+    "en": "State, effects and event handlers only exist in the browser, so they need `'use client'`. By contrast, querying a database in an `async` component and reading `cookies()` are Server Component jobs; putting them in a Client Component is impossible or would expose server code."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "typescript",
+   "q": {
+    "vi": "So với việc ghi kiểu trực tiếp `const routes: Record<string, string> = {...}`, `satisfies Record<string, string>` mang lại lợi ích gì?",
+    "en": "Compared with annotating `const routes: Record<string, string> = {...}`, what does `satisfies Record<string, string>` give you?"
+   },
+   "code": "const routes = {\n  home: '/',\n  user: '/user/:id',\n} satisfies Record<string, string>;\n\nroutes.home;   // ok\nroutes.typo;   // error with satisfies",
+   "options": [
+    {
+     "vi": "Kiểm tra object khớp kiểu nhưng vẫn giữ kiểu suy luận cụ thể, nên truy cập khóa không tồn tại bị báo lỗi",
+     "en": "It validates the object against the type but keeps the specific inferred type, so accessing an unknown key is an error"
+    },
+    {
+     "vi": "Kiểm tra kiểu ngay lúc chạy và ném lỗi nếu giá trị sai",
+     "en": "It checks the type at runtime and throws if a value is wrong"
+    },
+    {
+     "vi": "Mở rộng kiểu của biến thành `Record<string, string>` giống annotation",
+     "en": "It widens the variable's type to `Record<string, string>` just like an annotation"
+    },
+    {
+     "vi": "Biến mọi thuộc tính thành `readonly` và kiểu literal",
+     "en": "It turns every property into a `readonly` literal type"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "`satisfies` (TypeScript 4.9) chỉ xác nhận biểu thức tương thích với kiểu đích mà không thay đổi kiểu suy luận, nên `routes` vẫn biết chỉ có `home` và `user`. Annotation `Record<string, string>` sẽ cho phép `routes.typo`. `satisfies` hoàn toàn nằm ở compile time và không tự thêm `readonly`.",
+    "en": "`satisfies` (TypeScript 4.9) only confirms the expression is compatible with the target type without changing its inferred type, so `routes` still knows it has just `home` and `user`. An annotation to `Record<string, string>` would allow `routes.typo`. `satisfies` exists purely at compile time and does not add `readonly`."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "javascript",
+   "q": {
+    "vi": "Dòng `All saved` được in ra trước khi các mục thật sự được lưu xong. Nguyên nhân và cách sửa đúng là gì?",
+    "en": "`All saved` is logged before the items are actually saved. What is the cause and the correct fix?"
+   },
+   "code": "async function saveAll(items) {\n  items.forEach(async (item) => {\n    await api.save(item);\n  });\n  console.log('All saved');\n}",
+   "options": [
+    {
+     "vi": "`await` không được phép dùng bên trong arrow function",
+     "en": "`await` is not allowed inside an arrow function"
+    },
+    {
+     "vi": "`api.save` bắt buộc phải là hàm đồng bộ",
+     "en": "`api.save` must be a synchronous function"
+    },
+    {
+     "vi": "`forEach` không chờ promise do callback async trả về; dùng `await Promise.all(items.map(...))` hoặc vòng `for...of` có `await`",
+     "en": "`forEach` does not wait for the promises returned by the async callback; use `await Promise.all(items.map(...))` or a `for...of` loop with `await`"
+    },
+    {
+     "vi": "Phải chuyển `console.log` vào bên trong `forEach`",
+     "en": "The `console.log` has to be moved inside `forEach`"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "`forEach` bỏ qua giá trị trả về của callback, nên các promise chạy 'rơi' ra ngoài và hàm không chờ chúng. `await Promise.all(items.map(...))` chờ chạy song song, còn `for...of` với `await` chờ tuần tự. `await` dùng được trong arrow function `async`, và `api.save` là bất đồng bộ.",
+    "en": "`forEach` ignores the callback's return value, so the promises run detached and the function does not wait for them. `await Promise.all(items.map(...))` waits for parallel work, while `for...of` with `await` waits sequentially. `await` works inside `async` arrow functions, and `api.save` is naturally asynchronous."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "nextjs",
+   "q": {
+    "vi": "Trang này dùng App Router của Next.js 16 nhưng `id` không hiển thị đúng và TypeScript báo lỗi. Cách sửa đúng là gì?",
+    "en": "This page uses the Next.js 16 App Router but `id` is not displayed correctly and TypeScript complains. What is the correct fix?"
+   },
+   "code": "// app/products/[id]/page.tsx\nexport default function Page({ params }: { params: { id: string } }) {\n  return <h1>Product {params.id}</h1>;\n}",
+   "options": [
+    {
+     "vi": "Thêm `'use client'` vì `params` chỉ tồn tại trong Client Component",
+     "en": "Add `'use client'` because `params` only exists in Client Components"
+    },
+    {
+     "vi": "Page không được nhận props; phải lấy `id` bằng `getServerSideProps`",
+     "en": "A page cannot receive props; the `id` must come from `getServerSideProps`"
+    },
+    {
+     "vi": "Đổi tên file thành `page.jsx` thì `params.id` sẽ hoạt động",
+     "en": "Renaming the file to `page.jsx` makes `params.id` work"
+    },
+    {
+     "vi": "`params` là Promise: khai báo `async`, đổi kiểu thành `Promise<{ id: string }>` và dùng `const { id } = await params`",
+     "en": "`params` is a Promise: make the component `async`, type it as `Promise<{ id: string }>` and use `const { id } = await params`"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "Từ Next.js 15 (và bắt buộc ở 16), `params` và `searchParams` là Promise để framework có thể render tĩnh một phần trước khi biết request. Vì vậy phải `await params`. `'use client'` không cung cấp lại cách truy cập đồng bộ, `getServerSideProps` thuộc Pages Router, còn đổi đuôi file không liên quan.",
+    "en": "Since Next.js 15 (and mandatory in 16), `params` and `searchParams` are Promises so the framework can prerender part of the page before the request is known. Therefore you must `await params`. `'use client'` does not restore synchronous access, `getServerSideProps` belongs to the Pages Router, and the file extension is irrelevant."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "frontend-essentials",
+   "q": {
+    "vi": "Với cookie có `SameSite=Strict`, trình duyệt không gửi cookie này ngay cả khi người dùng bấm vào một liên kết từ trang web khác để vào site của bạn.",
+    "en": "With a `SameSite=Strict` cookie, the browser does not send it even when the user arrives by clicking a link from another website."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Đúng. `Strict` chỉ gửi cookie cho request cùng site, nên lần điều hướng đầu tiên từ site khác sẽ không kèm cookie (người dùng có thể thấy mình chưa đăng nhập cho đến khi tải lại). `Lax` nới lỏng cho điều hướng cấp cao dùng GET như bấm link.",
+    "en": "True. `Strict` sends the cookie only on same-site requests, so the first navigation arriving from another site carries no cookie (the user may look logged out until a reload). `Lax` relaxes this for top-level GET navigations such as link clicks."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "build-tools",
+   "q": {
+    "vi": "Trong Vite, biến môi trường nào trong file `.env` được đưa vào code phía client qua `import.meta.env`?",
+    "en": "In Vite, which variables from a `.env` file are exposed to client code through `import.meta.env`?"
+   },
+   "options": [
+    {
+     "vi": "Chỉ các biến bắt đầu bằng tiền tố `VITE_` (mặc định)",
+     "en": "Only variables starting with the `VITE_` prefix (by default)"
+    },
+    {
+     "vi": "Mọi biến khai báo trong file `.env`",
+     "en": "Every variable declared in the `.env` file"
+    },
+    {
+     "vi": "Mọi biến của hệ điều hành trong `process.env` lúc chạy trên trình duyệt",
+     "en": "All operating-system variables from `process.env` at browser runtime"
+    },
+    {
+     "vi": "Chỉ `NODE_ENV` và `PORT`",
+     "en": "Only `NODE_ENV` and `PORT`"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Vite chỉ nhúng vào bundle các biến có tiền tố `VITE_` (có thể đổi bằng `envPrefix`) để tránh vô tình lộ bí mật. Vì chúng được thay thế thẳng vào code lúc build, bất kỳ ai cũng đọc được: không đặt secret trong biến `VITE_`. Biến không có tiền tố chỉ dùng được trong cấu hình phía Node.",
+    "en": "Vite only inlines variables with the `VITE_` prefix (changeable via `envPrefix`) to avoid leaking secrets by accident. Because they are substituted into the code at build time anyone can read them, so never put secrets in `VITE_` variables. Unprefixed variables are only available to Node-side config."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "javascript",
+   "q": {
+    "vi": "Đoạn code này in ra gì?",
+    "en": "What does this code log?"
+   },
+   "code": "const nums = [10, 9, 1, 100];\nconst sorted = nums.toSorted();\nconsole.log(sorted, nums);",
+   "options": [
+    {
+     "vi": "`[ 1, 9, 10, 100 ] [ 10, 9, 1, 100 ]`",
+     "en": "`[ 1, 9, 10, 100 ] [ 10, 9, 1, 100 ]`"
+    },
+    {
+     "vi": "`[ 1, 10, 100, 9 ] [ 1, 10, 100, 9 ]`",
+     "en": "`[ 1, 10, 100, 9 ] [ 1, 10, 100, 9 ]`"
+    },
+    {
+     "vi": "`[ 1, 9, 10, 100 ] [ 1, 9, 10, 100 ]`",
+     "en": "`[ 1, 9, 10, 100 ] [ 1, 9, 10, 100 ]`"
+    },
+    {
+     "vi": "`[ 1, 10, 100, 9 ] [ 10, 9, 1, 100 ]`",
+     "en": "`[ 1, 10, 100, 9 ] [ 10, 9, 1, 100 ]`"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "Không có hàm so sánh, `sort`/`toSorted` chuyển phần tử thành chuỗi rồi so theo thứ tự từ điển, nên `\"10\"` và `\"100\"` đứng trước `\"9\"`, cho `[1, 10, 100, 9]`. `toSorted` (ES2023) trả về mảng mới và không đổi `nums`, khác với `sort` sửa trực tiếp mảng gốc.",
+    "en": "Without a comparator, `sort`/`toSorted` converts elements to strings and compares them lexicographically, so `\"10\"` and `\"100\"` come before `\"9\"`, giving `[1, 10, 100, 9]`. `toSorted` (ES2023) returns a new array and leaves `nums` untouched, unlike `sort`, which mutates the original."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "nextjs",
+   "q": {
+    "vi": "Trong Next.js 15 trở lên, `fetch()` trong Server Component mặc định hành xử thế nào về cache?",
+    "en": "In Next.js 15 and later, how does `fetch()` in a Server Component behave regarding caching by default?"
+   },
+   "options": [
+    {
+     "vi": "Được cache vô thời hạn cho đến khi deploy lại",
+     "en": "It is cached indefinitely until the next deployment"
+    },
+    {
+     "vi": "Không được cache theo mặc định; phải chủ động bật cache (ví dụ `cache: 'force-cache'`)",
+     "en": "It is not cached by default; you opt in to caching (for example `cache: 'force-cache'`)"
+    },
+    {
+     "vi": "Được cache 60 giây rồi tự làm mới",
+     "en": "It is cached for 60 seconds and then refreshed automatically"
+    },
+    {
+     "vi": "Chỉ được cache khi chạy `next dev`",
+     "en": "It is only cached when running `next dev`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Next.js 14 từng cache `fetch` theo mặc định, nhưng từ Next.js 15 các request `fetch` không còn được cache nếu bạn không yêu cầu; Next.js 16 tiếp tục hướng này với cách bật cache rõ ràng bằng `'use cache'`. Các đáp án 'vô thời hạn' và '60 giây' mô tả hành vi cũ hoặc không tồn tại.",
+    "en": "Next.js 14 used to cache `fetch` by default, but from Next.js 15 `fetch` requests are no longer cached unless you ask for it; Next.js 16 continues this direction with explicit opt-in caching through `'use cache'`. The 'indefinitely' and '60 seconds' answers describe the old behaviour or something that does not exist."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "html",
+   "q": {
+    "vi": "Người dùng trình đọc màn hình không nghe được nhãn của ô nhập, và bấm vào chữ `Email` cũng không focus vào ô. Cách sửa đúng là gì?",
+    "en": "Screen-reader users do not hear a label for the input, and clicking the text `Email` does not focus the field. What is the correct fix?"
+   },
+   "code": "<form action=\"/subscribe\" method=\"post\">\n  <label>Email</label>\n  <input type=\"text\" name=\"email\">\n  <button>Send</button>\n</form>",
+   "options": [
+    {
+     "vi": "Liên kết label với input: `<label for=\"email\">` cùng `id=\"email\"` trên input (hoặc bọc input trong label)",
+     "en": "Associate them: `<label for=\"email\">` plus `id=\"email\"` on the input (or wrap the input inside the label)"
+    },
+    {
+     "vi": "Đổi `method=\"post\"` thành `method=\"get\"`",
+     "en": "Change `method=\"post\"` to `method=\"get\"`"
+    },
+    {
+     "vi": "Thêm `type=\"submit\"` vì nếu không form sẽ không bao giờ gửi được",
+     "en": "Add `type=\"submit\"` because otherwise the form can never be submitted"
+    },
+    {
+     "vi": "Thêm `value=\"Email\"` vào input để trình đọc màn hình đọc được",
+     "en": "Add `value=\"Email\"` to the input so screen readers can read it"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Thẻ `<label>` chỉ đặt tên cho control khi được liên kết bằng `for`/`id` hoặc khi bao quanh control. Khi đó trình đọc màn hình đọc nhãn và bấm vào chữ sẽ focus ô nhập. `method` không liên quan tới nhãn, nút không có `type` vốn đã mặc định là submit, và `value` làm thay đổi nội dung ô chứ không phải tên truy cập của nó.",
+    "en": "A `<label>` only names a control when it is tied to it with `for`/`id` or wraps it. Then screen readers announce it and clicking the text focuses the field. `method` has nothing to do with labels, a button without `type` already defaults to submit, and `value` changes the field's content, not its accessible name."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "state-management",
+   "q": {
+    "vi": "Những loại dữ liệu nào nên được coi là server state (quản lý bằng TanStack Query hoặc tương tự) hơn là client state? Chọn tất cả đáp án đúng. (Select all that apply.)",
+    "en": "Which kinds of data are better treated as server state (managed with TanStack Query or similar) than as client state? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "Bản nháp biểu mẫu chưa gửi",
+     "en": "A form draft that has not been submitted"
+    },
+    {
+     "vi": "Danh sách sản phẩm có phân trang lấy từ API",
+     "en": "A paginated product list fetched from an API"
+    },
+    {
+     "vi": "Trạng thái đóng/mở của thanh sidebar",
+     "en": "Whether the sidebar is open or closed"
+    },
+    {
+     "vi": "Hồ sơ người dùng hiện tại lấy từ `/me`",
+     "en": "The current user's profile fetched from `/me`"
+    },
+    {
+     "vi": "Kết quả tìm kiếm do server trả về",
+     "en": "Search results returned by the server"
+    }
+   ],
+   "answer": [
+    1,
+    3,
+    4
+   ],
+   "explain": {
+    "vi": "Server state thuộc về backend, người dùng chỉ giữ bản sao có thể lỗi thời, nên cần cache, làm mới, hủy trùng lặp và đồng bộ lại; thư viện như TanStack Query làm sẵn các việc này. Bản nháp form và trạng thái sidebar là client state thuần túy do giao diện sở hữu.",
+    "en": "Server state is owned by the backend and the client only holds a possibly stale copy, so it needs caching, refetching, request deduplication and syncing, which libraries like TanStack Query already handle. A form draft and the sidebar toggle are pure client state owned by the UI."
+   }
+  }
+ ]
+}

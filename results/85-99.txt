@@ -1,0 +1,1509 @@
+@@@ Profile Website Link
+--- code
+type Profile = { displayName: string; website: string; bio: string }
+
+// Only http(s) URLs are allowed to become links; anything else is shown as plain text.
+function toSafeHref(raw: string): string | null {
+  const value = raw.trim()
+  if (!value) return null
+  try {
+    const url = new URL(value.includes(':') ? value : 'https://' + value)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+  } catch {
+    return null
+  }
+}
+
+export function ProfileHeader({ profile }: { profile: Profile }) {
+  const href = toSafeHref(profile.website)
+
+  return (
+    <header className="profile">
+      <h1>{profile.displayName}</h1>
+      <p>{profile.bio}</p>
+      {href ? (
+        <a href={href} target="_blank" rel="noopener noreferrer ugc nofollow">
+          {profile.website}
+        </a>
+      ) : (
+        profile.website && <span>{profile.website}</span>
+      )}
+    </header>
+  )
+}
+--- short
+type Profile = { displayName: string; website: string; bio: string }
+
+function safe(raw: string) {
+  try {
+    const u = new URL(raw.includes(':') ? raw.trim() : 'https://' + raw.trim())
+    return /^https?:$/.test(u.protocol) ? u.href : null
+  } catch {
+    return null
+  }
+}
+
+export function ProfileHeader({ profile: p }: { profile: Profile }) {
+  const href = safe(p.website)
+  return (
+    <header className="profile">
+      <h1>{p.displayName}</h1>
+      <p>{p.bio}</p>
+      {href ? <a href={href} target="_blank" rel="noopener noreferrer ugc nofollow">{p.website}</a> : <span>{p.website}</span>}
+    </header>
+  )
+}
+--- notes
+- [Critical] Stored XSS in the display name — `dangerouslySetInnerHTML` renders user input as HTML · any visitor of a malicious profile runs attacker script (session theft, account takeover) · render `{profile.displayName}` as a text child so React escapes it, and add a CSP as defense in depth.
+- [High] `javascript:`/`data:` URLs reach `href` — any value containing ":" passes untouched and `startsWith('http')` also accepts `httpx:` · clicking the link executes script on the profile origin · parse with `new URL()`, allowlist `protocol === 'http:' || 'https:'`, otherwise render plain text.
+- [Medium] `target="_blank"` without `rel` — the opened page gets `window.opener` and passes referrer · tabnabbing of the profile page · add `rel="noopener noreferrer"`, plus `ugc nofollow` because the link is user content.
+- [Medium] Validation only on the client — client checks are bypassable via the API · malicious values stored and served to other consumers · validate and normalise the URL on the server before saving.
+- [Low] Empty or malformed `website` is not handled — `'https://' + ''` yields a broken link · confusing empty anchor · render nothing for empty input and plain text for unparsable input.
+- Tests: displayName `<img src=x onerror=alert(1)>` renders literally; website `javascript:alert(1)`, `data:text/html,x`, `httpx://a.com` render no `<a>`; `example.com` becomes `https://example.com/`; the link has `rel` with `noopener`; empty website renders nothing.
+
+@@@ Order History Async Test
+--- code
+import { test, expect } from '@jest/globals'
+import '@testing-library/jest-dom'
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { OrderHistory } from './OrderHistory'
+
+// The orders API is mocked at the network layer (e.g. MSW): #1001 is shipped, #1002 is still processing.
+test('loads and filters orders', async () => {
+  const user = userEvent.setup()
+  render(<OrderHistory customerId="c-42" />)
+
+  // findBy* waits for the async data and fails with a readable message on timeout.
+  expect(await screen.findByText('Order #1001')).toBeInTheDocument()
+  expect(screen.getByText('Order #1002')).toBeInTheDocument()
+  expect(screen.queryByText('No orders yet')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: /shipped/i }))
+
+  await waitFor(() => expect(screen.queryByText('Order #1002')).not.toBeInTheDocument())
+  const list = screen.getByRole('list')
+  expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+  expect(within(list).getByText('Order #1001')).toBeInTheDocument()
+})
+--- short
+import { test, expect } from '@jest/globals'
+import '@testing-library/jest-dom'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { OrderHistory } from './OrderHistory'
+
+test('loads and filters orders', async () => {
+  const user = userEvent.setup()
+  render(<OrderHistory customerId="c-42" />)
+  expect(await screen.findByText('Order #1001')).toBeInTheDocument()
+  expect(screen.getByText('Order #1002')).toBeInTheDocument()
+  expect(screen.queryByText('No orders yet')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /shipped/i }))
+  await waitFor(() => expect(screen.queryByText('Order #1002')).not.toBeInTheDocument())
+  expect(screen.getAllByRole('listitem')).toHaveLength(1)
+})
+--- notes
+- [High] Side effect inside `waitFor` — the callback clicks the filter on every retry and `getByText` throws until data arrives · the test does not wait for data, clicks repeatedly and is flaky · first `await screen.findByText('Order #1001')`, then click once outside `waitFor`.
+- [High] Wrong absence assertion — `getByText('No orders yet')` throws when missing instead of returning null, so `.toBeNull()` never works · the test errors for the wrong reason · use `expect(screen.queryByText(...)).not.toBeInTheDocument()`.
+- [Medium] `queryByText('Order #1002')` used to assert presence, and nothing proves filtering — it never checks that a non-shipped order disappears · the filter could be broken and the test still pass · use `getBy*` for presence and assert #1002 is gone after clicking Shipped.
+- [Medium] `getByTestId` and `container.querySelectorAll('li.order-row')` — queries ignore how users find elements · tests break on markup refactors and miss accessibility regressions · use `getByRole('button', { name: /shipped/i })` and `within(list).getAllByRole('listitem')`.
+- [Low] `fireEvent` and a needless `act(async)` wrapper — `fireEvent` skips real event sequences and `act` around a sync assertion does nothing · unrealistic interactions · use `userEvent.setup()` with `await user.click()` and remove `act`.
+- Tests: mock the API (MSW) with a shipped and a non-shipped order; assert both appear, then only the shipped one after the click; make the API return an empty list in a second test and assert "No orders yet"; never resolve the API and assert `findBy` fails with a clear message.
+
+@@@ Invoice List Filters
+--- code
+import type * as React from 'react'
+type Invoice = { id: string; name: string }
+type Status = 'open' | 'paid'
+declare function fetchInvoices(accountId: string, status: Status): Promise<Invoice[]>
+declare function renameInvoice(id: string, name: string): Promise<Invoice>
+declare function Spinner(): React.ReactElement
+declare function StatusTabs(props: { value: Status; onChange: (status: Status) => void }): React.ReactElement
+declare function InvoiceRow(props: { invoice: Invoice; onRename: (name: string) => void }): React.ReactElement
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+
+export function InvoiceList({ accountId }: { accountId?: string }) {
+  const queryClient = useQueryClient()
+  const [status, setStatus] = useState<Status>('open')
+
+  // status is part of the key: each tab has its own cache entry and a change triggers a refetch.
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ['invoices', accountId, status],
+    queryFn: () => fetchInvoices(accountId!, status),
+    enabled: !!accountId,
+  })
+
+  const rename = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => renameInvoice(id, name),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['invoices', accountId] }),
+  })
+
+  // A disabled query stays "pending", so check for the account first.
+  if (!accountId) return <p>Select an account to see its invoices.</p>
+
+  return (
+    <>
+      <StatusTabs value={status} onChange={setStatus} />
+      {isPending ? (
+        <Spinner />
+      ) : isError ? (
+        <button onClick={() => refetch()}>Failed to load invoices. Retry</button>
+      ) : (
+        data.map(inv => (
+          <InvoiceRow key={inv.id} invoice={inv} onRename={name => rename.mutate({ id: inv.id, name })} />
+        ))
+      )}
+    </>
+  )
+}
+--- short
+import type * as React from 'react'
+type Invoice = { id: string; name: string }
+type Status = 'open' | 'paid'
+declare function fetchInvoices(accountId: string, status: Status): Promise<Invoice[]>
+declare function renameInvoice(id: string, name: string): Promise<Invoice>
+declare function Spinner(): React.ReactElement
+declare function StatusTabs(props: { value: Status; onChange: (status: Status) => void }): React.ReactElement
+declare function InvoiceRow(props: { invoice: Invoice; onRename: (name: string) => void }): React.ReactElement
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+
+export function InvoiceList({ accountId }: { accountId?: string }) {
+  const qc = useQueryClient()
+  const [status, setStatus] = useState<Status>('open')
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ['invoices', accountId, status],
+    queryFn: () => fetchInvoices(accountId!, status),
+    enabled: !!accountId,
+  })
+  const rename = useMutation({
+    mutationFn: (v: { id: string; name: string }) => renameInvoice(v.id, v.name),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['invoices', accountId] }),
+  })
+  if (!accountId) return <p>Select an account</p>
+  return (
+    <>
+      <StatusTabs value={status} onChange={setStatus} />
+      {isPending ? <Spinner /> : isError ? <button onClick={() => refetch()}>Retry</button> : data.map(r => (
+        <InvoiceRow key={r.id} invoice={r} onRename={name => rename.mutate({ id: r.id, name })} />
+      ))}
+    </>
+  )
+}
+--- notes
+- [High] `status` missing from `queryKey` — the key is only `['invoices', accountId]` · switching tabs never refetches and one cache entry holds whichever status was fetched last (wrong data under the wrong tab) · use `['invoices', accountId, status]` so each tab caches and refetches independently.
+- [High] Query data copied into `useState` once — the effect only seeds `rows` while it is empty and omits deps · the list goes stale after a status change or refetch and ignores server updates · render `data` directly; the query cache is the single source of truth.
+- [High] Rename is local state only — nothing is sent to the server · edits vanish on reload and other users never see them · use `useMutation` to PATCH, then `invalidateQueries({ queryKey: ['invoices', accountId] })` (or `setQueryData`) in `onSettled`.
+- [Medium] Fetch runs with `accountId!` while undefined — no `enabled` guard · a request for `undefined` hits the API · add `enabled: !!accountId`; a disabled query stays `isPending`, so render a "select an account" state before the spinner.
+- [Low] No error state, and spinner replaces tabs — failures show an endless spinner · users get stuck · handle `isError` with a retry, keep tabs visible, optionally use `placeholderData: keepPreviousData`; tune `staleTime` (default 0) and `gcTime` so revisited tabs show cached data while refreshing.
+- Tests: switch open to paid and back and assert cached data shows instantly with a background refetch; no request while `accountId` is undefined; rename calls PATCH and the list refreshes with server data; a 500 shows the retry.
+
+@@@ Cart Badge Store
+--- code
+import { create } from 'zustand'
+
+type Item = { sku: string; price: number; qty: number }
+type CartState = {
+  items: Item[]
+  add: (item: Omit<Item, 'qty'>) => void
+}
+
+export const useCart = create<CartState>(set => ({
+  items: [],
+  add: item =>
+    set(state =>
+      state.items.some(i => i.sku === item.sku)
+        ? { items: state.items.map(i => (i.sku === item.sku ? { ...i, qty: i.qty + 1 } : i)) }
+        : { items: [...state.items, { ...item, qty: 1 }] },
+    ),
+}))
+
+// Derived values are computed from items, so they can never drift. Selectors return primitives.
+const selectCount = (s: CartState) => s.items.reduce((n, i) => n + i.qty, 0)
+const selectSubtotal = (s: CartState) =>
+  Math.round(s.items.reduce((sum, i) => sum + Math.round(i.price * 100) * i.qty, 0)) / 100
+
+export function CartBadge() {
+  const count = useCart(selectCount)
+  const subtotal = useCart(selectSubtotal)
+  return <span className="badge">{count} · ${subtotal.toFixed(2)}</span>
+}
+--- short
+import { create } from 'zustand'
+
+type Item = { sku: string; price: number; qty: number }
+type CartState = { items: Item[]; add: (item: Omit<Item, 'qty'>) => void }
+
+export const useCart = create<CartState>(set => ({
+  items: [],
+  add: item =>
+    set(({ items }) => ({
+      items: items.some(i => i.sku === item.sku)
+        ? items.map(i => (i.sku === item.sku ? { ...i, qty: i.qty + 1 } : i))
+        : [...items, { ...item, qty: 1 }],
+    })),
+}))
+
+export function CartBadge() {
+  const count = useCart(s => s.items.reduce((n, i) => n + i.qty, 0))
+  const cents = useCart(s => s.items.reduce((n, i) => n + Math.round(i.price * 100) * i.qty, 0))
+  return <span className="badge">{count} · ${(cents / 100).toFixed(2)}</span>
+}
+--- notes
+- [High] Selector returns a new object on every call — `useCart(s => ({ count, subtotal }))` fails the equality check each time · the badge re-renders on every store change and in Zustand v5 can loop infinitely ("getSnapshot should be cached") · select primitives with two selectors, or wrap the object selector in `useShallow`.
+- [High] Existing item is mutated in place — `existing.qty += 1` then `set({ items })` reuses the same array reference · subscribers see no change, so quantity increments may never render and snapshots/undo break · return `items.map(i => i.sku === sku ? { ...i, qty: i.qty + 1 } : i)` inside `set(state => ...)`.
+- [High] `subtotal` is stored derived state and the increment path never updates it — only the new-item branch adds the price · the subtotal drifts from the cart contents (customers see a wrong total) · remove it from state and derive count and subtotal from `items` in selectors.
+- [Low] Floating-point money — summing dollar floats accumulates rounding error · totals like 0.30000000000000004 · compute in integer cents (or round) and format once for display.
+- [Low] `get()` read-then-`set` — a non-functional update can use a stale snapshot · lost updates on rapid adds · use the functional `set(state => ...)` form.
+- Tests: add the same sku twice and assert qty 2 with subtotal 2x price; add items and assert the badge render count only changes when count/subtotal change (unrelated store updates do not re-render); render under Zustand v5 and assert no infinite loop.
+
+@@@ Address Autocomplete Combobox
+--- code
+type Address = { id: string; label: string }
+
+import { useEffect, useId, useState } from 'react'
+
+export function AddressAutocomplete({ onSelect }: { onSelect: (a: Address) => void }) {
+  const uid = useId()
+  const listId = uid + '-list'
+  const [text, setText] = useState('')
+  const [chosen, setChosen] = useState('')
+  const [options, setOptions] = useState<Address[]>([])
+  const [active, setActive] = useState(-1)
+  const [open, setOpen] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (text.length < 3 || text === chosen) {
+      setOptions([])
+      setOpen(false)
+      return
+    }
+    // Debounce and abort so only the latest text can ever populate the list.
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/addresses?q=' + encodeURIComponent(text), { signal: controller.signal })
+        if (!res.ok) throw new Error('HTTP ' + res.status)
+        setOptions(await res.json())
+        setFailed(false)
+        setOpen(true)
+      } catch {
+        if (!controller.signal.aborted) {
+          setOptions([])
+          setFailed(true)
+        }
+      }
+    }, 250)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [text, chosen])
+
+  function choose(o: Address) {
+    setChosen(o.label)
+    setText(o.label)
+    setOpen(false)
+    setActive(-1)
+    onSelect(o)
+  }
+
+  const expanded = open && options.length > 0
+
+  return (
+    <div className="autocomplete">
+      <label htmlFor={uid + '-input'}>Address</label>
+      <input
+        id={uid + '-input'}
+        role="combobox"
+        aria-expanded={expanded}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={expanded && active >= 0 ? `${uid}-opt-${active}` : undefined}
+        value={text}
+        onChange={e => {
+          setText(e.target.value)
+          setActive(-1)
+        }}
+        onBlur={() => setOpen(false)}
+        onKeyDown={e => {
+          const n = options.length
+          if (e.key === 'ArrowDown' && n) {
+            e.preventDefault()
+            setOpen(true)
+            setActive(a => (a + 1) % n)
+          } else if (e.key === 'ArrowUp' && n) {
+            e.preventDefault()
+            setOpen(true)
+            setActive(a => (a <= 0 ? n - 1 : a - 1))
+          } else if (e.key === 'Enter' && expanded && active >= 0) {
+            e.preventDefault()
+            choose(options[active])
+          } else if (e.key === 'Escape') {
+            setOpen(false)
+            setActive(-1)
+          }
+        }}
+      />
+      <div role="status" aria-live="polite" className="visually-hidden">
+        {failed ? 'Could not load suggestions' : expanded ? `${options.length} results available` : ''}
+      </div>
+      {expanded && (
+        <ul id={listId} role="listbox" className="suggestions">
+          {options.map((o, i) => (
+            <li
+              key={o.id}
+              id={`${uid}-opt-${i}`}
+              role="option"
+              aria-selected={i === active}
+              className={i === active ? 'active' : ''}
+              onMouseDown={e => {
+                e.preventDefault()
+                choose(o)
+              }}
+            >
+              {o.label}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+--- short
+type Address = { id: string; label: string }
+
+import { useEffect, useId, useState } from 'react'
+
+export function AddressAutocomplete({ onSelect }: { onSelect: (a: Address) => void }) {
+  const id = useId()
+  const [text, setText] = useState('')
+  const [chosen, setChosen] = useState('')
+  const [opts, setOpts] = useState<Address[]>([])
+  const [act, setAct] = useState(-1)
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    if (text.length < 3 || text === chosen) return setOpts([]), setOpen(false)
+    const c = new AbortController()
+    const t = setTimeout(() => {
+      fetch('/api/addresses?q=' + encodeURIComponent(text), { signal: c.signal })
+        .then(r => (r.ok ? r.json() : Promise.reject()))
+        .then(d => (setOpts(d), setOpen(true)))
+        .catch(() => c.signal.aborted || setOpts([]))
+    }, 250)
+    return () => (clearTimeout(t), c.abort())
+  }, [text, chosen])
+
+  const pick = (o: Address) => (setChosen(o.label), setText(o.label), setOpen(false), setAct(-1), onSelect(o))
+  const n = opts.length
+  const show = open && n > 0
+
+  return (
+    <div className="autocomplete">
+      <label htmlFor={id}>Address</label>
+      <input
+        id={id}
+        role="combobox"
+        aria-expanded={show}
+        aria-controls={id + 'l'}
+        aria-autocomplete="list"
+        aria-activedescendant={show && act >= 0 ? id + act : undefined}
+        value={text}
+        onChange={e => (setText(e.target.value), setAct(-1))}
+        onBlur={() => setOpen(false)}
+        onKeyDown={e => {
+          if (e.key === 'ArrowDown' && n) (e.preventDefault(), setOpen(true), setAct(a => (a + 1) % n))
+          else if (e.key === 'ArrowUp' && n) (e.preventDefault(), setOpen(true), setAct(a => (a <= 0 ? n - 1 : a - 1)))
+          else if (e.key === 'Enter' && show && act >= 0) (e.preventDefault(), pick(opts[act]))
+          else if (e.key === 'Escape') (setOpen(false), setAct(-1))
+        }}
+      />
+      <div role="status" aria-live="polite" className="visually-hidden">{show ? `${n} results available` : ''}</div>
+      {show && (
+        <ul id={id + 'l'} role="listbox" className="suggestions">
+          {opts.map((o, i) => (
+            <li key={o.id} id={id + i} role="option" aria-selected={i === act} className={i === act ? 'active' : ''}
+              onMouseDown={e => (e.preventDefault(), pick(o))}>
+              {o.label}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+--- notes
+- [High] Out-of-order responses overwrite newer results — the effect has no cancellation or debounce, so a slow older request can resolve last · suggestions do not match the text in the input · debounce, and use an `AbortController` in cleanup so stale responses are ignored.
+- [High] No combobox semantics — the input and list have no roles or ARIA state · screen readers cannot announce the highlighted option or the result count · add `role="combobox"`, `aria-expanded`, `aria-controls`, `aria-autocomplete="list"`, `aria-activedescendant`, `role="listbox"`/`role="option"` with `aria-selected`, and a polite live region with the count.
+- [High] Incomplete keyboard support — there is no Enter or Escape handling, and `active` can go to -1 or past the end · keyboard users cannot select or dismiss and the highlight disappears · clamp or wrap the index, select on Enter with `preventDefault` (stops form submit), close on Escape, keep focus in the input.
+- [Medium] Stale list for short input — the effect returns early at fewer than three characters but never clears `options` · old suggestions stay visible, violating the requirement · clear options and close the list below three characters.
+- [Medium] Raw query concatenation and no `res.ok` check — `q` is not encoded and 4xx/5xx or network errors are unhandled · broken requests with `&`/`#` and unhandled rejections · use `encodeURIComponent`, check `res.ok`, handle errors.
+- [Low] Mouse selection and labelling — `onClick` loses to input blur, the list stays open after selecting, and a placeholder is the only label · mouse picks can fail, the placeholder disappears when typing · select on `onMouseDown`, close after choosing, add a visible `<label>`.
+- Tests: type "a", "ab", "abc" with the earlier response delayed and assert only the latest results show; ArrowDown/Enter selects the option; Escape closes the list and focus stays in the input; assert `aria-activedescendant` and the "N results available" announcement; two characters show nothing.
+
+@@@ Responsive Status Card Styles
+--- code
+/* Example markup (each grid cell wraps one card so the cell can be the query container):
+<ul class=card-grid>
+  <li>
+    <article class=card>
+      <span class=badge-sale>Sale</span>
+      <a href=/products/42>Travel bag</a>
+      <span class="status status--shipped">Shipped</span>
+    </article>
+  </li>
+</ul>
+*/
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* A container cannot query itself, so the grid cell is the container (not the grid). */
+.card-grid > li {
+  container-type: inline-size;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  padding-inline-start: 24px;
+  border-inline-start: 4px solid transparent;
+  text-align: start;
+}
+
+@container (min-width: 480px) {
+  .card { flex-direction: row; }
+}
+
+/* :has() is Baseline 2023; older browsers simply lose the highlight. */
+.card:has(.badge-sale) { border-inline-start-color: #e11d48; }
+
+/* The text label stays; a distinct symbol per state makes it recognisable without color. */
+.status {
+  color: #4b5563; /* ~7.6:1 on white, passes AA */
+  font-size: 0.75rem;
+}
+.status::before {
+  display: inline-block;
+  margin-inline-end: 4px;
+}
+.status--shipped::before { content: "\2713"; color: #15803d; }
+.status--delayed::before { content: "\26A0"; color: #b91c1c; }
+
+.card a:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card { animation: card-in 600ms ease-out; }
+}
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(24px); }
+}
+--- short
+/* <ul class=card-grid><li><article class=card><span class=badge-sale>Sale</span><a href=/p/42>Bag</a><span class="status status--shipped">Shipped</span></article></li></ul> */
+.card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;list-style:none;margin:0;padding:0}
+.card-grid>li{container-type:inline-size}
+.card{display:flex;flex-direction:column;padding-inline-start:24px;border-inline-start:4px solid transparent;text-align:start}
+@container (min-width:480px){.card{flex-direction:row}}
+.card:has(.badge-sale){border-inline-start-color:#e11d48}
+.status{color:#4b5563;font-size:.75rem}
+.status::before{margin-inline-end:4px}
+.status--shipped::before{content:"\2713";color:#15803d}
+.status--delayed::before{content:"\26A0";color:#b91c1c}
+.card a:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.card{animation:card-in .6s ease-out}}
+@keyframes card-in{from{opacity:0;transform:translateY(24px)}}
+--- notes
+- [High] Keyboard focus is removed — `.card a:focus { outline: none }` leaves no indicator · keyboard users cannot see where they are (WCAG 2.4.7 failure) · delete it and use `:focus-visible` with a clear outline and offset.
+- [High] Low-contrast status text — `#9ca3af` on white is about 2.5:1, below the 4.5:1 AA minimum for 12px text · status is unreadable for low-vision users · use a darker color such as `#4b5563` and size in `rem`.
+- [High] Status conveyed by color alone — only a green/red dot differs · color-blind users cannot tell shipped from delayed · keep the text label and add a distinct shape or icon per state (check, warning).
+- [High] Container query never matches — no ancestor sets `container-type`, and a card cannot query itself · cards never switch to the horizontal layout · wrap each cell (`.card-grid > li { container-type: inline-size }`); making the grid the container would measure the grid width, not the slot.
+- [Medium] Animation ignores reduced motion — the entry animation always plays · motion-sensitive users get vestibular discomfort · wrap it in `@media (prefers-reduced-motion: no-preference)`.
+- [Medium] Physical properties break RTL — `padding-left`, `border-left`, `text-align: left` · the layout does not mirror for Arabic/Hebrew · use `padding-inline-start`, `border-inline-start`, `text-align: start`.
+- [Low] `:has()` and container queries are modern features — older browsers drop them · no highlight/layout there · acceptable as progressive enhancement; keep the column layout as the baseline.
+- Tests: resize a 400px and a 600px slot in a wide viewport; check contrast with an audit tool; tab through links; enable `prefers-reduced-motion` and `dir=rtl`.
+
+@@@ Transaction Table Filter INP
+--- code
+import type * as React from 'react'
+type Txn = { id: string; date: string; memo: string; amount: number }
+
+import { useDeferredValue, useMemo, useState } from 'react'
+
+export function TransactionTable({ rows }: { rows: Txn[] }) {
+  const [query, setQuery] = useState('')
+  // The input stays urgent; the expensive filtering/rendering runs at lower priority.
+  const deferredQuery = useDeferredValue(query)
+
+  // Sorted once per rows change, with a lowercase search string built once per row.
+  const index = useMemo(
+    () =>
+      [...rows]
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .map(row => ({ row, haystack: `${row.date} ${row.memo} ${row.amount}`.toLowerCase() })),
+    [rows],
+  )
+
+  // Derived during render, so new rows from the parent are always reflected.
+  const results = useMemo(() => {
+    const q = deferredQuery.trim().toLowerCase()
+    return (q ? index.filter(x => x.haystack.includes(q)) : index).map(x => x.row)
+  }, [index, deferredQuery])
+
+  function onSearch(e: React.ChangeEvent<HTMLInputElement>) {
+    setQuery(e.target.value)
+  }
+
+  return (
+    <>
+      <input value={query} onChange={onSearch} aria-label="Search transactions" />
+      <p aria-live="polite">{results.length} results</p>
+      <table>
+        <tbody>
+          {results.map(r => (
+            // Offscreen rows skip layout and paint; for 50k rows also consider list virtualization.
+            <tr key={r.id} style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 40px' }}>
+              <td>{r.date}</td>
+              <td className="memo" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{r.memo}</td>
+              <td>{r.amount}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  )
+}
+--- short
+type Txn = { id: string; date: string; memo: string; amount: number }
+
+import { useDeferredValue, useMemo, useState } from 'react'
+
+export function TransactionTable({ rows }: { rows: Txn[] }) {
+  const [query, setQuery] = useState('')
+  const q = useDeferredValue(query).trim().toLowerCase()
+  const index = useMemo(
+    () => [...rows].sort((a, b) => b.date.localeCompare(a.date)).map(r => [r, `${r.date} ${r.memo} ${r.amount}`.toLowerCase()] as const),
+    [rows],
+  )
+  const results = useMemo(() => index.filter(x => x[1].includes(q)).map(x => x[0]), [index, q])
+
+  return (
+    <>
+      <input value={query} onChange={e => setQuery(e.target.value)} aria-label="Search transactions" />
+      <p aria-live="polite">{results.length} results</p>
+      <table>
+        <tbody>
+          {results.map(r => (
+            <tr key={r.id} style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 40px' }}>
+              <td>{r.date}</td>
+              <td className="memo" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{r.memo}</td>
+              <td>{r.amount}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  )
+}
+--- notes
+- [High] Keystroke handler does a long task — each change runs `JSON.stringify` + `map` + `sort` over up to 50k rows synchronously · the next paint is blocked, so INP far exceeds 200ms on a mid-range phone · build a lowercase search index and sorted order once with `useMemo([rows])`, keep the input update urgent and defer filtering with `useDeferredValue`/`startTransition`; consider a Web Worker for heavier search.
+- [High] Layout thrashing in `useLayoutEffect` — it reads `scrollHeight` then writes `style.height` per row, forcing synchronous reflow 50k times before paint · multi-second main-thread blocks · remove it; let CSS size rows (`height: auto`, `white-space: normal`, `overflow-wrap: anywhere`), or batch all reads then all writes.
+- [High] Rendering up to 50k `<tr>` nodes — the full DOM is rebuilt on every filter · slow commits and memory pressure · virtualize the list (windowing) or at least use `content-visibility: auto` with `contain-intrinsic-size`.
+- [Medium] Results copied into state from props — `useState(rows)` is set only at mount and on search · new rows from the parent never appear and a stale filter hides them · derive results during render with `useMemo`.
+- [Low] Row count not announced — the count updates silently · screen reader users miss it · add `aria-live="polite"`; verify INP in the Performance panel (good <= 200ms, poor > 500ms).
+- Tests: 50k-row fixture, typing a query keeps the input responsive and stays under the INP budget; the parent adds a row and it shows while filtered; long memo wraps without overlapping; the count equals the filtered rows, newest first.
+
+@@@ Sales Analytics Route
+--- code
+type Item = { id: string; title: string; team: string; updatedAt: string }
+
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+
+// The export dialog (and its charting code) is only downloaded when first needed.
+const loadExportDialog = () => import('./ExportDialog').then(m => ({ default: m.ExportDialog }))
+const ExportDialog = lazy(loadExportDialog)
+
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ['year', 31536000],
+  ['month', 2592000],
+  ['day', 86400],
+  ['hour', 3600],
+  ['minute', 60],
+]
+
+function relativeTime(iso: string, rtf: Intl.RelativeTimeFormat) {
+  const seconds = (new Date(iso).getTime() - Date.now()) / 1000
+  for (const [unit, size] of UNITS) {
+    if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit)
+  }
+  return rtf.format(Math.round(seconds), 'second')
+}
+
+export function Dashboard({ items }: { items: Item[] }) {
+  const [compact, setCompact] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null)
+
+  // An invisible 80px sentinel replaces the scroll listener: no per-scroll work, no forced layout, auto cleanup.
+  useEffect(() => {
+    if (!sentinel) return
+    const observer = new IntersectionObserver(([entry]) => setCompact(!entry.isIntersecting))
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [sentinel])
+
+  // The header shrinks through CSS (transform/fixed-height wrapper), so content below does not shift.
+  useEffect(() => {
+    document.querySelector('.app-header')?.classList.toggle('is-compact', compact)
+  }, [compact])
+
+  const rtf = useMemo(() => new Intl.RelativeTimeFormat(navigator.language, { numeric: 'auto' }), [])
+  const groups = useMemo(() => {
+    const map: Record<string, Item[]> = {}
+    for (const item of items) (map[item.team] ??= []).push(item)
+    return map
+  }, [items])
+
+  return (
+    <main className={compact ? 'compact' : ''} style={{ position: 'relative' }}>
+      <div ref={setSentinel} aria-hidden style={{ position: 'absolute', top: 0, height: 80, width: 1, pointerEvents: 'none' }} />
+      {Object.entries(groups).map(([team, list]) => (
+        <section key={team}>
+          <h2>{team}</h2>
+          {list.map(i => (
+            <p key={i.id}>
+              {i.title} · {relativeTime(i.updatedAt, rtf)}
+            </p>
+          ))}
+        </section>
+      ))}
+      <button onPointerEnter={() => void loadExportDialog()} onClick={() => setExporting(true)}>
+        Export
+      </button>
+      {exporting && (
+        <Suspense fallback={null}>
+          <ExportDialog items={items} onClose={() => setExporting(false)} />
+        </Suspense>
+      )}
+    </main>
+  )
+}
+--- short
+type Item = { id: string; title: string; team: string; updatedAt: string }
+
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+
+const load = () => import('./ExportDialog').then(m => ({ default: m.ExportDialog }))
+const ExportDialog = lazy(load)
+const U: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
+
+export function Dashboard({ items }: { items: Item[] }) {
+  const [compact, setCompact] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [s, setS] = useState<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!s) return
+    const o = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting))
+    o.observe(s)
+    return () => o.disconnect()
+  }, [s])
+  useEffect(() => void document.querySelector('.app-header')?.classList.toggle('is-compact', compact), [compact])
+
+  const rtf = useMemo(() => new Intl.RelativeTimeFormat(navigator.language, { numeric: 'auto' }), [])
+  const ago = (iso: string) => {
+    const t = (new Date(iso).getTime() - Date.now()) / 1000
+    const [unit, size] = U.find(([, n]) => Math.abs(t) >= n) ?? (['second', 1] as const)
+    return rtf.format(Math.round(t / size), unit)
+  }
+  const groups = useMemo(() => {
+    const m: Record<string, Item[]> = {}
+    items.forEach(i => (m[i.team] ??= []).push(i))
+    return m
+  }, [items])
+
+  return (
+    <main className={compact ? 'compact' : ''} style={{ position: 'relative' }}>
+      <div ref={setS} aria-hidden style={{ position: 'absolute', top: 0, height: 80, width: 1, pointerEvents: 'none' }} />
+      {Object.entries(groups).map(([team, list]) => (
+        <section key={team}>
+          <h2>{team}</h2>
+          {list.map(i => <p key={i.id}>{i.title} · {ago(i.updatedAt)}</p>)}
+        </section>
+      ))}
+      <button onPointerEnter={() => void load()} onClick={() => setExporting(true)}>Export</button>
+      {exporting && <Suspense fallback={null}><ExportDialog items={items} onClose={() => setExporting(false)} /></Suspense>}
+    </main>
+  )
+}
+--- notes
+- [High] Heavy eager dependencies — default `lodash`, `moment` with all locales, and `chart.js/auto` (unused here) are bundled into the route · a large initial JS payload slows first interaction on slow networks · use `Object.groupBy`/a small reducer (or `lodash-es` per method), `Intl.RelativeTimeFormat` or date-fns, and remove the unused chart import.
+- [High] `ExportDialog` is a static import — the dialog and its charting code ship even if nobody exports · wasted bytes in the critical path · load it with `React.lazy` + `Suspense` (or `import()` on click), optionally prefetching on hover/focus.
+- [High] Scroll handler forces layout — it writes `style.height` then reads `offsetHeight` on every scroll event, and calls `setCompact` each time · layout thrash and jank, hurting INP · use an `IntersectionObserver` on an 80px sentinel, or a rAF-throttled read, and set state only on change.
+- [Medium] Scroll listener is never removed and not passive — the effect has no cleanup · leaks on unmount and blocks scrolling optimizations · return a cleanup, or disconnect the observer; pass `{ passive: true }` if a listener stays.
+- [Medium] Animating `height` shifts content — it triggers layout for everything below · CLS and janky animation · animate `transform` (e.g. `scaleY`) or use a fixed-height wrapper so the header stays on the compositor.
+- [Low] `moment` is mutable and locale-heavy — relative dates should follow the user's locale · bigger bundle for no benefit · `Intl.RelativeTimeFormat(navigator.language)` is built in; verify with a bundle analyzer and measure INP/CLS.
+- Tests: bundle analysis shows no lodash/moment/chart.js in the entry chunk and a separate export chunk loaded on click; scroll past 80px toggles compact once without listener leaks; dates render in `de`/`ja` locales.
+
+@@@ Payment Iframe postMessage
+--- code
+import { useEffect, useRef } from 'react'
+
+const PAY_ORIGIN = 'https://pay.example.com'
+
+export function PaymentFrame({ orderId, onPaid }: { orderId: string; onPaid: (receiptUrl: string) => void }) {
+  const frameRef = useRef<HTMLIFrameElement>(null)
+  const onPaidRef = useRef(onPaid)
+  useEffect(() => {
+    onPaidRef.current = onPaid
+  })
+
+  useEffect(() => {
+    const order = encodeURIComponent(orderId)
+
+    async function onMessage(event: MessageEvent) {
+      // Only the payment iframe on the expected origin may talk to us.
+      if (event.origin !== PAY_ORIGIN || event.source !== frameRef.current?.contentWindow) return
+
+      let msg: any
+      try {
+        msg = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
+      } catch {
+        return
+      }
+      if (!msg || typeof msg !== 'object') return
+
+      try {
+        if (msg.type === 'payment:ready') {
+          // The backend issues a short-lived, order-scoped token; the long-lived session stays in an httpOnly cookie.
+          const res = await fetch(`/api/orders/${order}/payment-session`, { method: 'POST', credentials: 'same-origin' })
+          if (!res.ok) return
+          const { token } = await res.json()
+          frameRef.current?.contentWindow?.postMessage({ type: 'session', token, orderId }, PAY_ORIGIN)
+        } else if (msg.type === 'payment:success') {
+          // The client message is only a hint: confirm with the backend, and never navigate to a URL from the message.
+          const res = await fetch(`/api/orders/${order}`, { credentials: 'same-origin' })
+          if (!res.ok || (await res.json()).status !== 'paid') return
+          const receiptPath = `/orders/${order}/receipt`
+          onPaidRef.current(receiptPath)
+          window.location.assign(receiptPath)
+        }
+      } catch {
+        // Network failure: stay on the payment page.
+      }
+    }
+
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [orderId])
+
+  return (
+    <iframe
+      ref={frameRef}
+      src={`${PAY_ORIGIN}/embed?order=${encodeURIComponent(orderId)}`}
+      title="Payment"
+      allow="payment"
+      sandbox="allow-scripts allow-same-origin allow-forms"
+    />
+  )
+}
+--- short
+import { useEffect, useRef } from 'react'
+
+const ORIGIN = 'https://pay.example.com'
+
+export function PaymentFrame({ orderId, onPaid }: { orderId: string; onPaid: (receiptUrl: string) => void }) {
+  const ref = useRef<HTMLIFrameElement>(null)
+  const paid = useRef(onPaid)
+  useEffect(() => void (paid.current = onPaid))
+
+  useEffect(() => {
+    const o = encodeURIComponent(orderId)
+    const onMessage = async (e: MessageEvent) => {
+      if (e.origin !== ORIGIN || e.source !== ref.current?.contentWindow) return
+      let m: any
+      try {
+        m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data
+      } catch {
+        return
+      }
+      try {
+        if (m?.type === 'payment:ready') {
+          const r = await fetch(`/api/orders/${o}/payment-session`, { method: 'POST', credentials: 'same-origin' })
+          if (r.ok) ref.current?.contentWindow?.postMessage({ type: 'session', token: (await r.json()).token, orderId }, ORIGIN)
+        } else if (m?.type === 'payment:success') {
+          const r = await fetch(`/api/orders/${o}`, { credentials: 'same-origin' })
+          if (r.ok && (await r.json()).status === 'paid') {
+            paid.current(`/orders/${o}/receipt`)
+            location.assign(`/orders/${o}/receipt`)
+          }
+        }
+      } catch {}
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [orderId])
+
+  return <iframe ref={ref} src={`${ORIGIN}/embed?order=${encodeURIComponent(orderId)}`} title="Payment" allow="payment" sandbox="allow-scripts allow-same-origin allow-forms" />
+}
+--- notes
+- [Critical] Messages are not origin-checked — there is no `event.origin` or `event.source` validation · any window or frame can forge `payment:success` and trigger the receipt flow · accept only `event.origin === 'https://pay.example.com'` and `event.source === iframe.contentWindow`.
+- [Critical] Session token sent with `targetOrigin '*'` — a long-lived token from `localStorage` is posted to whatever the iframe has navigated to · token leak and account takeover · pass `'https://pay.example.com'` as target origin and send only a short-lived, order-scoped payment token issued by the backend; keep the long-lived session in an httpOnly cookie, as `localStorage` is readable by any XSS or third-party script.
+- [High] Client-side success is trusted — `payment:success` immediately shows the receipt · attackers or tampered clients can fake a paid order · confirm the order status with the backend (webhook-backed) before `onPaid`.
+- [High] Navigation to `msg.receiptUrl` — an attacker-controlled string goes to `window.location.href` · open redirect and `javascript:` XSS · build the receipt route from the known `orderId` and never use message-supplied URLs.
+- [Medium] `JSON.parse` can throw on unrelated messages and the payload shape is unchecked — a stray string crashes the handler · wrap in try/catch and validate `msg` is an object with a known `type`.
+- [Low] Iframe hardening and effect churn — `orderId` is concatenated unencoded, there is no `sandbox`/`allow="payment"`, and `onPaid` in deps resubscribes each render · injection into the query, broader iframe privileges · `encodeURIComponent`, add `sandbox`/`allow`, keep `onPaid` in a ref, and set CSP `frame-src`.
+- Tests: a message from another origin or window is ignored; the `session` message targets only the pay origin; success with the backend returning unpaid shows no receipt; a `receiptUrl` of `javascript:...` is never followed; invalid JSON does not throw.
+
+@@@ Support Page Chat Widget
+--- code
+// Auth middleware sets req.user.id before /support runs.
+declare function loadSupportConfig(userId: string): Promise<{ userName: string; greetingTpl: string }>
+
+import express from 'express'
+import crypto from 'node:crypto'
+
+const app = express()
+
+// Roll out in Report-Only first; set CSP_ENFORCE=true once reports are clean.
+const CSP_HEADER = process.env.CSP_ENFORCE === 'true' ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only'
+
+app.use((req, res, next) => {
+  // A fresh unpredictable nonce for every response.
+  const nonce = crypto.randomBytes(16).toString('base64')
+  res.locals.nonce = nonce
+  res.setHeader(
+    CSP_HEADER,
+    [
+      "default-src 'self'",
+      // No unsafe-inline / unsafe-eval; strict-dynamic lets nonced scripts (the vendor loader) load their children.
+      `script-src 'nonce-${nonce}' 'strict-dynamic'`,
+      "object-src 'none'",
+      "base-uri 'none'",
+      "frame-ancestors 'self'",
+      'report-uri /csp-report',
+    ].join('; '),
+  )
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN')
+  res.setHeader('Cache-Control', 'no-store')
+  next()
+})
+
+// Escape characters that could end the <script> data block or be parsed as markup.
+const safeJson = (value: unknown) =>
+  JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
+
+app.get('/support', async (req, res) => {
+  const cfg = await loadSupportConfig(req.user.id)
+  const nonce = res.locals.nonce
+  res.send(`<!doctype html>
+<html lang="en"><head>
+  <title>Support</title>
+  <script type="application/json" id="cfg">${safeJson(cfg)}</script>
+  <script nonce="${nonce}" src="/support.js" defer></script>
+  <script nonce="${nonce}" src="https://widgets.chatvendor.com/v2/loader.js" async></script>
+</head><body>
+  <button id="chat-btn" type="button">Chat with us</button>
+  <div id="greeting"></div>
+</body></html>`)
+})
+
+// public/support.js
+function renderGreeting(cfg: { userName: string; greetingTpl: string }) {
+  // Plain placeholder substitution and textContent: the template can never execute as code or markup.
+  const text = cfg.greetingTpl.replace(/\{name\}/g, () => cfg.userName)
+  document.getElementById('greeting')!.textContent = text
+}
+renderGreeting(JSON.parse(document.getElementById('cfg')!.textContent!))
+document.getElementById('chat-btn')!.addEventListener('click', () => (window as any).openChat?.())
+--- short
+declare function loadSupportConfig(userId: string): Promise<{ userName: string; greetingTpl: string }>
+
+import express from 'express'
+import crypto from 'node:crypto'
+
+const app = express()
+const HEADER = process.env.CSP_ENFORCE === 'true' ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only'
+
+app.use((req, res, next) => {
+  const nonce = (res.locals.nonce = crypto.randomBytes(16).toString('base64'))
+  res.setHeader(HEADER, `default-src 'self'; script-src 'nonce-${nonce}' 'strict-dynamic'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; report-uri /csp-report`)
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN')
+  res.setHeader('Cache-Control', 'no-store')
+  next()
+})
+
+const json = (v: unknown) => JSON.stringify(v).replace(/[<>&]/g, c => '\\u00' + c.charCodeAt(0).toString(16))
+
+app.get('/support', async (req, res) => {
+  const cfg = await loadSupportConfig(req.user.id)
+  const n = res.locals.nonce
+  res.send(`<!doctype html>
+<html lang="en"><head><title>Support</title>
+<script type="application/json" id="cfg">${json(cfg)}</script>
+<script nonce="${n}" src="/support.js" defer></script>
+<script nonce="${n}" src="https://widgets.chatvendor.com/v2/loader.js" async></script>
+</head><body><button id="chat-btn" type="button">Chat with us</button><div id="greeting"></div></body></html>`)
+})
+
+// public/support.js
+const cfg = JSON.parse(document.getElementById('cfg')!.textContent!)
+document.getElementById('greeting')!.textContent = cfg.greetingTpl.replace(/\{name\}/g, () => cfg.userName)
+document.getElementById('chat-btn')!.addEventListener('click', () => (window as any).openChat?.())
+--- notes
+- [Critical] `new Function` over the CMS template — `greetingTpl` is evaluated as code, so anyone who can edit the CMS runs JavaScript for every visitor · remote code execution in the browser · replace with plain placeholder substitution (`replace(/\{name\}/g, ...)`) and drop `unsafe-eval`.
+- [Critical] DOM XSS through `innerHTML` — the evaluated template and `userName` are injected as HTML · attacker-controlled names/templates execute · write with `textContent` (or sanitize with DOMPurify under a Trusted Types policy and `require-trusted-types-for 'script'`).
+- [High] The CSP is defeated — `unsafe-inline` and `unsafe-eval` are added to the policy; `unsafe-inline` is ignored in CSP2+ browsers when a nonce is present but weakens older ones, and `unsafe-eval` re-enables string evaluation · injected scripts can still run · remove both and use `'nonce-...' 'strict-dynamic'` so the vendor loader can load its own children instead of a host allowlist.
+- [High] Inline `<script>` data breakout — `JSON.stringify(cfg)` in `<script>` lets `</script>` in `userName` terminate the block · attacker markup injection · escape `<`, `>`, `&` (`\u003c`), or emit a `type="application/json"` block read from JS.
+- [High] Inline handler and missing nonces — `onclick="openChat()"` is blocked by a nonce policy, and `/support.js` and the vendor loader carry no nonce · the button and widget break after enforcement · attach the listener from the nonced script and add the nonce to both script tags.
+- [Medium] Missing directives — no `object-src 'none'`, `base-uri 'none'`, or `frame-ancestors` · plugin/base-tag injection and clickjacking · add them plus `frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN` for old browsers.
+- [Medium] Unsafe rollout — flipping to an enforcing policy can break production · outages for real users · ship `Content-Security-Policy-Report-Only` with `report-uri`/`report-to` first, fix violations, then enforce; keep the nonce unpredictable per response and never cache the page with a shared nonce.
+- Tests: a response carries a different nonce each request and no `unsafe-*`; a greeting with `<img onerror>` or `${alert(1)}` renders as text; a `userName` containing `</script>` does not break out; the page cannot be framed cross-origin; the chat button and widget work with the policy enforced.
+
+@@@ Profile API Tests
+--- code
+import { test, beforeAll, beforeEach, afterEach, afterAll, expect } from '@jest/globals'
+import '@testing-library/jest-dom'
+
+import { setupServer } from 'msw/node'
+import { http, HttpResponse } from 'msw'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { ProfilePage } from './ProfilePage'
+
+let savedBody: unknown
+
+const server = setupServer(
+  http.get('/api/profile', () => HttpResponse.json({ name: 'Ada' })),
+  http.put('/api/profile', async ({ request }) => {
+    savedBody = await request.json()
+    return HttpResponse.json(savedBody)
+  }),
+)
+
+let queryClient: QueryClient
+const renderPage = () =>
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ProfilePage />
+    </QueryClientProvider>,
+  )
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+beforeEach(() => {
+  savedBody = undefined
+  // Fresh cache per test; retry: false so the 500 fails immediately instead of backing off.
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+})
+afterEach(() => {
+  server.resetHandlers()
+  queryClient.clear()
+})
+afterAll(() => server.close())
+
+test('shows an error with retry', async () => {
+  const user = userEvent.setup()
+  server.use(http.get('/api/profile', () => new HttpResponse(null, { status: 500 })))
+  renderPage()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+
+  server.use(http.get('/api/profile', () => HttpResponse.json({ name: 'Ada' })))
+  await user.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByText('Ada')).toBeInTheDocument()
+})
+
+test('renders and edits the profile', async () => {
+  const user = userEvent.setup()
+  renderPage()
+  expect(await screen.findByText('Ada')).toBeInTheDocument()
+
+  const name = screen.getByLabelText('Name')
+  await user.clear(name)
+  await user.type(name, 'Ada Lovelace')
+  expect(name).toHaveValue('Ada Lovelace')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByText('Saved')).toBeInTheDocument()
+  expect(savedBody).toEqual({ name: 'Ada Lovelace' })
+})
+--- short
+import { test, beforeAll, beforeEach, afterEach, afterAll, expect } from '@jest/globals'
+import '@testing-library/jest-dom'
+import { setupServer } from 'msw/node'
+import { http, HttpResponse } from 'msw'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { ProfilePage } from './ProfilePage'
+
+let body: unknown
+let qc: QueryClient
+const ok = () => HttpResponse.json({ name: 'Ada' })
+const server = setupServer(
+  http.get('/api/profile', ok),
+  http.put('/api/profile', async ({ request }) => HttpResponse.json((body = await request.json()))),
+)
+const renderPage = () => render(<QueryClientProvider client={qc}><ProfilePage /></QueryClientProvider>)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+beforeEach(() => { body = undefined; qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }) })
+afterEach(() => { server.resetHandlers(); qc.clear() })
+afterAll(() => server.close())
+
+test('shows an error with retry', async () => {
+  const user = userEvent.setup()
+  server.use(http.get('/api/profile', () => new HttpResponse(null, { status: 500 })))
+  renderPage()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+  server.use(http.get('/api/profile', ok))
+  await user.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByText('Ada')).toBeInTheDocument()
+})
+
+test('renders and edits the profile', async () => {
+  const user = userEvent.setup()
+  renderPage()
+  await screen.findByText('Ada')
+  const name = screen.getByLabelText('Name')
+  await user.clear(name)
+  await user.type(name, 'Ada Lovelace')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('Saved')).toBeInTheDocument()
+  expect(body).toEqual({ name: 'Ada Lovelace' })
+})
+--- notes
+- [High] Handler overrides leak between tests — there is no `afterEach(() => server.resetHandlers())`, so the 500 from the error test is still active in the next test · results depend on test order and the edit test fails after the error test · reset handlers after each test.
+- [High] Module-level `QueryClient` — one cache is shared by every test · cached data or errors from one test leak into the next · create a fresh client in `beforeEach` (or `queryClient.clear()` in `afterEach`).
+- [High] Default retries — TanStack Query retries failed queries 3 times with exponential backoff · the error test takes seconds or times out · build the test client with `retry: false`.
+- [Medium] Unmatched requests pass silently — `server.listen()` uses the default `warn` · missing handlers (the Save PUT/PATCH has none) hit the network or hang · use `server.listen({ onUnhandledRequest: 'error' })`, add a handler for the save request and assert its body.
+- [Medium] `userEvent` not awaited and not set up — `userEvent.type/click` return promises in v14 · assertions run before interactions finish, giving flaky tests · use `const user = userEvent.setup()` and `await user.*`.
+- [Low] Typing appends to the existing "Ada" and nothing verifies the result — the field ends as "Ada Lovelace" only by luck · weak assertions · `await user.clear()` first and assert the value and the saved request body.
+- Tests: run each test alone and in reverse order; the 500 test finishes in under a second; an unhandled request fails the test; the Retry click recovers; the PUT receives `{ name: 'Ada Lovelace' }`.
+
+@@@ Flaky Checkout E2E Suite
+--- code
+import { test, expect } from '@playwright/test'
+
+// Authentication happens once in a setup project (auth.setup.ts logs in as qa@example.com with
+// process.env.QA_PASSWORD and saves storageState); playwright.config.ts applies that storageState
+// to this project, so every test below starts logged in with its own isolated page.
+
+test.beforeEach(async ({ request }) => {
+  // Every test starts from an empty cart instead of depending on earlier runs.
+  await request.delete('/api/cart')
+})
+
+test('adds an item to the cart', async ({ page }) => {
+  await page.goto('/products/espresso-machine')
+  await page.getByRole('button', { name: 'Add to cart' }).click()
+  await expect(page.getByRole('link', { name: /cart/i })).toContainText('1')
+})
+
+test('places the order', async ({ page, request }) => {
+  await request.post('/api/cart/items', { data: { sku: 'espresso-machine', quantity: 1 } })
+
+  await page.goto('/checkout')
+  await page.getByRole('button', { name: 'Place order' }).click()
+
+  await expect(page.getByRole('alert')).toContainText(/order placed/i)
+  await expect(page.getByTestId('order-confirmation')).toHaveAttribute('data-order-id', /.+/)
+})
+
+test('shows the order in history', async ({ page, request }) => {
+  // Seed the order through the API so this test does not rely on the previous one.
+  const response = await request.post('/api/orders', {
+    data: { items: [{ sku: 'espresso-machine', quantity: 1 }], note: test.info().testId },
+  })
+  expect(response.ok()).toBeTruthy()
+  const { id } = await response.json()
+
+  await page.goto('/orders')
+  await expect(page.getByRole('row').filter({ hasText: id })).toBeVisible()
+})
+--- short
+import { test, expect } from '@playwright/test'
+
+// Login runs once in an auth setup project that saves storageState (see playwright.config.ts).
+test.beforeEach(({ request }) => request.delete('/api/cart'))
+
+test('adds an item to the cart', async ({ page }) => {
+  await page.goto('/products/espresso-machine')
+  await page.getByRole('button', { name: 'Add to cart' }).click()
+  await expect(page.getByRole('link', { name: /cart/i })).toContainText('1')
+})
+
+test('places the order', async ({ page, request }) => {
+  await request.post('/api/cart/items', { data: { sku: 'espresso-machine', quantity: 1 } })
+  await page.goto('/checkout')
+  await page.getByRole('button', { name: 'Place order' }).click()
+  await expect(page.getByRole('alert')).toContainText(/order placed/i)
+  await expect(page.getByTestId('order-confirmation')).toHaveAttribute('data-order-id', /.+/)
+})
+
+test('shows the order in history', async ({ page, request }) => {
+  const res = await request.post('/api/orders', { data: { items: [{ sku: 'espresso-machine', quantity: 1 }], note: test.info().testId } })
+  const { id } = await res.json()
+  await page.goto('/orders')
+  await expect(page.getByRole('row').filter({ hasText: id })).toBeVisible()
+})
+--- notes
+- [High] Tests share state and run order — a `beforeAll` page and a module-level `orderId` couple the tests · they fail when run alone, in parallel (`fullyParallel`) or in another order · use the per-test `page` fixture and make each test create its own data.
+- [High] Unawaited click — `page.click('text=Place order')` is a floating promise and the next line runs before it · the success toast assertion races the click, so the test is flaky · `await page.getByRole('button', { name: 'Place order' }).click()`.
+- [High] One-shot snapshot assertions — `isVisible()` and `textContent()` evaluate once with no retry · they fail whenever the UI is a moment late · use web-first assertions (`await expect(locator).toBeVisible()` / `toHaveText('1')`) that wait and retry.
+- [High] Fixed sleep — `waitForTimeout(2000)` is slow when the UI is ready and too short when it is not · flaky and slow suite · remove it; rely on auto-waiting assertions.
+- [Medium] Brittle locators — `form > button.btn-primary`, `.product-actions button:nth-child(2)`, `.cart-count` · any markup refactor breaks them · use `getByRole`, `getByLabel('Email')`, `getByRole('alert')` with accessible names.
+- [Medium] Login in every run and shared account data — a real account accumulates cart items across runs, and `.first()` assumes the newest order is the first row · results depend on leftover data · log in once via a setup project with `storageState`, reset/seed through API requests with unique data, and filter history by `hasText: id`.
+- [Low] Debuggability — flakes leave no evidence · hard triage · set `trace: 'on-first-retry'` in the config.
+- Tests: run with `--workers=4 --fully-parallel`, and run each test alone with `--grep`; repeat with `--repeat-each=10`; the history test passes with no earlier test.
+
+@@@ Optimistic Task Toggle Cache
+--- code
+declare const toast: { error(message: string): void }
+
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+
+type Task = { id: string; title: string; done: boolean }
+
+const TASKS = ['tasks'] as const
+
+// Updates one task in every cached list (all / open / done) without mutating the cached arrays.
+function setDone(queryClient: ReturnType<typeof useQueryClient>, id: string, done: boolean) {
+  queryClient.setQueriesData<Task[]>({ queryKey: TASKS }, old => old?.map(t => (t.id === id ? { ...t, done } : t)))
+}
+
+export function useToggleTask() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationKey: ['toggleTask'],
+    mutationFn: async (task: Task) => {
+      const res = await fetch('/api/tasks/' + encodeURIComponent(task.id), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ done: !task.done }),
+      })
+      // fetch does not reject on 4xx/5xx, so turn them into errors for onError.
+      if (!res.ok) throw new Error('HTTP ' + res.status)
+      return res.json()
+    },
+    onMutate: async task => {
+      // Stop in-flight refetches from overwriting the optimistic value.
+      await queryClient.cancelQueries({ queryKey: TASKS })
+      setDone(queryClient, task.id, !task.done)
+      return { id: task.id, previousDone: task.done }
+    },
+    onError: (_err, _task, context) => {
+      // Roll back only this task so other concurrent toggles are untouched.
+      if (context) setDone(queryClient, context.id, context.previousDone)
+      toast.error('Could not update task')
+    },
+    onSettled: () => {
+      // Invalidate once, when the last concurrent toggle finishes, so a refetch cannot clobber one still in flight.
+      if (queryClient.isMutating({ mutationKey: ['toggleTask'] }) === 1) {
+        queryClient.invalidateQueries({ queryKey: TASKS })
+      }
+    },
+  })
+}
+--- short
+declare const toast: { error(message: string): void }
+
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+
+type Task = { id: string; title: string; done: boolean }
+
+export function useToggleTask() {
+  const qc = useQueryClient()
+  const setDone = (id: string, done: boolean) =>
+    qc.setQueriesData<Task[]>({ queryKey: ['tasks'] }, old => old?.map(t => (t.id === id ? { ...t, done } : t)))
+
+  return useMutation({
+    mutationKey: ['toggleTask'],
+    mutationFn: async (task: Task) => {
+      const res = await fetch('/api/tasks/' + task.id, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ done: !task.done }),
+      })
+      if (!res.ok) throw new Error('HTTP ' + res.status)
+      return res.json()
+    },
+    onMutate: async task => {
+      await qc.cancelQueries({ queryKey: ['tasks'] })
+      setDone(task.id, !task.done)
+      return task
+    },
+    onError: (_e, _t, task) => {
+      if (task) setDone(task.id, task.done)
+      toast.error('Could not update task')
+    },
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: ['toggleTask'] }) === 1) qc.invalidateQueries({ queryKey: ['tasks'] })
+    },
+  })
+}
+--- notes
+- [High] Server errors are never detected — `fetch` resolves on 4xx/5xx, so `onError` (rollback and toast) never fires · a rejected toggle stays checked locally, showing false state · check `res.ok` and throw; also send `Content-Type: application/json`.
+- [High] Cache is mutated in place — `t.done = !t.done; return old` returns the same array reference · observers may not re-render and the saved `previous` is the already-mutated object, so rollback is impossible · update immutably with `map`, handle `old` being undefined.
+- [High] No rollback in `onError` — `previous` is captured but never restored (and the handler ignores context) · failed changes are never undone · restore the changed task from the context in `onError`.
+- [High] Missing `cancelQueries` — an already in-flight refetch can resolve after the optimistic write and overwrite it · the checkbox flickers back · `await queryClient.cancelQueries({ queryKey: ['tasks'] })` before writing.
+- [High] Only the current filter list is updated — key `['tasks', filter]` · the same task in the other filtered lists shows stale state · use `setQueriesData({ queryKey: ['tasks'] }, ...)` for every list (or invalidate the others).
+- [Medium] Invalidation is on `onSuccess` and `exact: true` — failures never resync and sibling lists are skipped · lists may stay different from the server · invalidate the `['tasks']` prefix in `onSettled`.
+- [Medium] Concurrent toggles — restoring a whole-list snapshot would undo other tasks' toggles, and invalidating mid-flight reverts them · lost updates · roll back per task, and invalidate only when `isMutating({ mutationKey }) === 1`; guard against double-submit of the same task.
+- Tests: reject the PATCH with 500 and assert rollback in all lists plus the toast; toggle while a refetch is pending and assert the optimistic value stays; toggle two tasks quickly with one failing and assert the other persists; after settle, assert lists equal the server.
+
+@@@ Inbox Slice and Thunk
+--- code
+type RootState = { inbox: State }
+
+import { createAsyncThunk, createSelector, createSlice, PayloadAction } from '@reduxjs/toolkit'
+
+// Dates are ISO strings and "seen" is an array, so the state stays serializable.
+type Note = { id: string; text: string; read: boolean; receivedAt: string }
+type State = {
+  tab: string
+  items: Note[]
+  status: 'idle' | 'loading' | 'failed'
+  error?: string
+  seenIds: string[]
+}
+
+export const fetchTab = createAsyncThunk('inbox/fetchTab', async (tab: string, { signal }) => {
+  const res = await fetch('/api/notifications?tab=' + encodeURIComponent(tab), { signal })
+  if (!res.ok) throw new Error('HTTP ' + res.status)
+  const data: { id: string; text: string; read: boolean; receivedAt: string }[] = await res.json()
+  return data.map(n => ({ ...n, receivedAt: new Date(n.receivedAt).toISOString() }))
+})
+
+const inbox = createSlice({
+  name: 'inbox',
+  initialState: { tab: 'all', items: [], status: 'idle', seenIds: [] } as State,
+  reducers: {
+    selectTab(state, action: PayloadAction<string>) {
+      state.tab = action.payload
+      state.items = []
+    },
+    markRead(state, action: PayloadAction<string>) {
+      // Mutate the draft (Immer) and do not return a new object.
+      const note = state.items.find(n => n.id === action.payload)
+      if (note) note.read = true
+      if (!state.seenIds.includes(action.payload)) state.seenIds.push(action.payload)
+    },
+  },
+  extraReducers: builder => {
+    builder
+      .addCase(fetchTab.pending, state => {
+        state.status = 'loading'
+        state.error = undefined
+      })
+      .addCase(fetchTab.fulfilled, (state, action) => {
+        // Ignore responses for a tab the user has already left.
+        if (action.meta.arg !== state.tab) return
+        state.status = 'idle'
+        state.items = action.payload
+      })
+      .addCase(fetchTab.rejected, (state, action) => {
+        if (action.meta.arg !== state.tab || action.meta.aborted) return
+        state.status = 'failed'
+        state.error = action.error.message
+      })
+  },
+})
+
+// Memoized: returns the same array until items change, so useSelector does not re-render on unrelated actions.
+export const selectUnread = createSelector([(s: RootState) => s.inbox.items], items => items.filter(n => !n.read))
+export const { selectTab, markRead } = inbox.actions
+export default inbox.reducer
+--- short
+type RootState = { inbox: State }
+
+import { createAsyncThunk, createSelector, createSlice, PayloadAction } from '@reduxjs/toolkit'
+
+type Note = { id: string; text: string; read: boolean; receivedAt: string }
+type State = { tab: string; items: Note[]; status: 'idle' | 'loading' | 'failed'; error?: string; seenIds: string[] }
+
+export const fetchTab = createAsyncThunk('inbox/fetchTab', async (tab: string, { signal }) => {
+  const res = await fetch('/api/notifications?tab=' + encodeURIComponent(tab), { signal })
+  if (!res.ok) throw new Error('HTTP ' + res.status)
+  const data: Note[] = await res.json()
+  return data.map(n => ({ ...n, receivedAt: new Date(n.receivedAt).toISOString() }))
+})
+
+const inbox = createSlice({
+  name: 'inbox',
+  initialState: { tab: 'all', items: [], status: 'idle', seenIds: [] } as State,
+  reducers: {
+    selectTab(s, a: PayloadAction<string>) {
+      s.tab = a.payload
+      s.items = []
+    },
+    markRead(s, a: PayloadAction<string>) {
+      const n = s.items.find(x => x.id === a.payload)
+      if (n) n.read = true
+      if (!s.seenIds.includes(a.payload)) s.seenIds.push(a.payload)
+    },
+  },
+  extraReducers: b => {
+    b.addCase(fetchTab.pending, s => {
+      s.status = 'loading'
+      s.error = undefined
+    })
+      .addCase(fetchTab.fulfilled, (s, a) => {
+        if (a.meta.arg !== s.tab) return
+        s.status = 'idle'
+        s.items = a.payload
+      })
+      .addCase(fetchTab.rejected, (s, a) => {
+        if (a.meta.arg !== s.tab || a.meta.aborted) return
+        s.status = 'failed'
+        s.error = a.error.message
+      })
+  },
+})
+
+export const selectUnread = createSelector([(s: RootState) => s.inbox.items], items => items.filter(n => !n.read))
+export const { selectTab, markRead } = inbox.actions
+export default inbox.reducer
+--- notes
+- [High] Tab race — `fulfilled` stores whichever response resolves last, so a slow earlier tab overwrites the current one · users see another tab's notifications · ignore results where `action.meta.arg !== state.tab` (or track `meta.requestId`), and abort the previous request by passing `signal` to `fetch` and calling the thunk promise's `abort()`.
+- [High] `markRead` mutates the draft and returns a new object — `seen.add` changes the Immer draft and then `return { ...state, items }` replaces it · Immer throws "returned a new value and modified draft" · choose one style: mutate the draft only.
+- [High] Non-serializable state — `Date` and `Set` in the store · serializability check warnings, broken DevTools and persistence (`Set` also needs `enableMapSet`) · store ISO strings and an array (or record) of ids.
+- [High] No failure path — `res.ok` is unchecked and there is no `rejected` case · `status` stays `loading` forever and HTTP errors are parsed as data · throw on `!res.ok`, handle `rejected` with `status = 'failed'` and an error message, so retry is possible.
+- [Medium] `selectUnread` returns a new array each call — `filter` in a plain selector · `useSelector` re-renders on every dispatched action, even unrelated ones · memoize with `createSelector` on `state.inbox.items`.
+- [Low] Request hygiene and typing — `tab` is not URL-encoded and `data` is `any` · broken queries and unchecked shapes · use `encodeURIComponent` and a typed response; optionally persist `markRead` to the server.
+- Tests: resolve tab B before tab A and assert only B is stored; `markRead` does not throw and the unread selector keeps the same reference after unrelated actions; a 500 ends in `failed`; state passes `JSON.stringify` round trip.
+
+@@@ Offline Service Worker Cache
+--- code
+const VERSION = 'v2' // bump on every deploy
+const CACHE = 'app-shell-' + VERSION
+const SHELL = ['/', '/index.html', '/app.js', '/app.css']
+// Content-hashed build output is immutable and safe to serve cache-first.
+const HASHED = /^\/assets\/.+-[\w-]{8,}\.(js|css|woff2?|png|jpg|svg)$/
+
+self.addEventListener('install', event => {
+  // No skipWaiting here: a new worker waits until the page asks it to take over.
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)))
+})
+
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting()
+})
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then(keys => Promise.all(keys.filter(key => key.startsWith('app-shell-') && key !== CACHE).map(key => caches.delete(key))))
+      .then(() => self.clients.claim()),
+  )
+})
+
+function store(event, request, response) {
+  // Clone before the body is consumed, and only store good responses.
+  if (response.ok) {
+    const copy = response.clone()
+    event.waitUntil(caches.open(CACHE).then(cache => cache.put(request, copy)))
+  }
+  return response
+}
+
+self.addEventListener('fetch', event => {
+  const { request } = event
+  if (request.method !== 'GET') return
+  const url = new URL(request.url)
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return // never cache user data
+
+  if (request.mode === 'navigate') {
+    // HTML: network first so deploys show up, cached shell when offline.
+    event.respondWith(
+      fetch(request)
+        .then(response => store(event, request, response))
+        .catch(() => caches.match(request).then(hit => hit || caches.match('/index.html'))),
+    )
+  } else if (HASHED.test(url.pathname)) {
+    event.respondWith(
+      caches.match(request).then(hit => hit || fetch(request).then(response => store(event, request, response))),
+    )
+  } else if (SHELL.includes(url.pathname)) {
+    // Un-hashed shell files (/app.js) change between deploys, so prefer the network.
+    event.respondWith(
+      fetch(request)
+        .then(response => store(event, request, response))
+        .catch(() => caches.match(request)),
+    )
+  }
+})
+
+/* Page side (e.g. in main.js):
+navigator.serviceWorker.register('/sw.js').then(reg => {
+  reg.addEventListener('updatefound', () => {
+    const worker = reg.installing
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'installed' && navigator.serviceWorker.controller && confirm('New version available. Reload?')) {
+        worker.postMessage({ type: 'SKIP_WAITING' })
+      }
+    })
+  })
+})
+navigator.serviceWorker.addEventListener('controllerchange', () => location.reload())
+Serve /sw.js with Cache-Control: no-cache. */
+--- short
+const CACHE = 'app-shell-v2'
+const SHELL = ['/', '/index.html', '/app.js', '/app.css']
+const HASHED = /^\/assets\/.+-[\w-]{8,}\.(js|css|woff2?|png|jpg|svg)$/
+
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))))
+
+self.addEventListener('message', e => e.data?.type === 'SKIP_WAITING' && self.skipWaiting())
+
+self.addEventListener('activate', e =>
+  e.waitUntil(
+    caches.keys()
+      .then(ks => Promise.all(ks.filter(k => k.startsWith('app-shell-') && k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  ),
+)
+
+const store = (e, req, res) => {
+  if (res.ok) {
+    const copy = res.clone()
+    e.waitUntil(caches.open(CACHE).then(c => c.put(req, copy)))
+  }
+  return res
+}
+
+self.addEventListener('fetch', e => {
+  const req = e.request
+  const url = new URL(req.url)
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return
+  const net = fallback => fetch(req).then(res => store(e, req, res)).catch(() => caches.match(req).then(hit => hit || fallback))
+  if (req.mode === 'navigate') e.respondWith(net(caches.match('/index.html')))
+  else if (HASHED.test(url.pathname)) e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => store(e, req, res))))
+  else if (SHELL.includes(url.pathname)) e.respondWith(net())
+})
+--- notes
+- [High] Cache-first for HTML — `/` and `index.html` are served from cache whenever present · users never receive new deployments · use network-first for `request.mode === 'navigate'` with the cached shell as offline fallback; hashed assets stay cache-first, and un-hashed `/app.js` should not be cache-first.
+- [High] API/user data is cached — every request is stored, including `/api/*`, POSTs (`cache.put` throws) and opaque/error responses · private data persists on shared devices and failures are cached · only handle `GET`, same-origin, non-`/api/` paths, store only `response.ok`, and consider clearing caches on logout.
+- [High] Response body consumed before clone — `cache.put(request, response)` runs, then `response.clone()` is returned · the clone fails with "body already used" and pages break · clone first, put the clone and return the original.
+- [High] Install not awaited — `cache.addAll` is not wrapped in `event.waitUntil` · the worker may finish installing and activate with an empty shell, so offline fails · `event.waitUntil(caches.open(...).then(c => c.addAll(SHELL)))`.
+- [Medium] Unversioned cache with no cleanup — the `app-cache` name never changes and `activate` deletes nothing · stale files accumulate and are served after deploys · use a versioned name and delete old caches in `waitUntil` during `activate`.
+- [Medium] Unconditional `skipWaiting` + `clients.claim` — a new worker takes over open tabs immediately · assets are swapped mid-session without consent (mismatched chunks) · wait, notify the page, call `skipWaiting` from a `SKIP_WAITING` message, and reload on `controllerchange`.
+- [Low] Deployment of `sw.js` — a cached worker script delays updates · serve `/sw.js` with `Cache-Control: no-cache`.
+- Tests: with a new deploy the navigation returns new HTML while online and the cached shell offline; `/api/me` is never in Cache Storage; old caches are removed after activate; a waiting worker produces the reload prompt, and the tab reloads once after accepting.

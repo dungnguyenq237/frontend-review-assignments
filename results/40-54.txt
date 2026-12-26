@@ -1,0 +1,1565 @@
+@@@ Invoice Detail Page
+--- code
+import type * as React from 'react'
+type Invoice = { number: string; total: number }
+type User = { id: string; email: string }
+declare const logger: { error(message: string, details: unknown): void }
+declare function Spinner(): React.ReactElement
+
+import { Component, Suspense, use, useState, type ErrorInfo, type ReactNode } from 'react';
+
+const cache = new Map<string, Promise<Invoice>>();
+function loadInvoice(id: string) {
+  let p = cache.get(id);
+  if (!p) {
+    p = fetch('/api/invoices/' + id).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)));
+    cache.set(id, p);
+    // Evict failures so Retry and later visits fetch again instead of replaying the rejection.
+    p.catch(() => cache.delete(id));
+  }
+  return p;
+}
+
+type BoundaryProps = { user: User; children: ReactNode };
+class InvoiceBoundary extends Component<BoundaryProps, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    // User ID only: no email, no raw message (may contain personal data).
+    logger.error('invoice crash', { userId: this.props.user.id, name: error.name, stack: info.componentStack });
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return <div role="alert"><p>We could not load this invoice.</p>
+      <button onClick={() => this.setState({ error: null })}>Retry</button></div>;
+  }
+}
+
+function InvoiceDetail({ id, onPaid }: { id: string; onPaid: () => void }) {
+  const invoice = use(loadInvoice(id));
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function markPaid() {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/invoices/' + id + '/pay', { method: 'POST' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      onPaid();
+    } catch {
+      setError('We could not mark this invoice as paid. Please try again.');
+      setPending(false);
+    }
+  }
+  return <section><h2>{invoice.number}</h2><p>{invoice.total}</p>
+    <button onClick={markPaid} disabled={pending}>Mark as paid</button>
+    {error && <p role="alert">{error}</p>}</section>;
+}
+
+export function InvoicePage({ invoiceId, user }: { invoiceId: string; user: User }) {
+  const [version, setVersion] = useState(0);
+  return (
+    <InvoiceBoundary key={invoiceId + ':' + version} user={user}>
+      <Suspense fallback={<Spinner />}>
+        <InvoiceDetail id={invoiceId} onPaid={() => { cache.delete(invoiceId); setVersion(v => v + 1); }} />
+      </Suspense>
+    </InvoiceBoundary>
+  );
+}
+--- short
+import type * as React from 'react'
+type Invoice = { number: string; total: number }
+type User = { id: string; email: string }
+declare const logger: { error(message: string, details: unknown): void }
+declare function Spinner(): React.ReactElement
+
+import { Component, Suspense, use, useState, type ErrorInfo, type ReactNode } from 'react';
+
+const cache = new Map<string, Promise<Invoice>>();
+const loadInvoice = (id: string) => {
+  let p = cache.get(id);
+  if (!p) {
+    cache.set(id, p = fetch('/api/invoices/' + id).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))));
+    p.catch(() => cache.delete(id));
+  }
+  return p;
+};
+
+class InvoiceBoundary extends Component<{ user: User; children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(e: Error, i: ErrorInfo) {
+    logger.error('invoice crash', { userId: this.props.user.id, name: e.name, stack: i.componentStack });
+  }
+  render() {
+    return this.state.error ? <div role="alert"><p>We could not load this invoice.</p>
+      <button onClick={() => this.setState({ error: null })}>Retry</button></div> : this.props.children;
+  }
+}
+
+function InvoiceDetail({ id, onPaid }: { id: string; onPaid: () => void }) {
+  const inv = use(loadInvoice(id));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(false);
+  const pay = async () => {
+    if (busy) return;
+    setBusy(true); setErr(false);
+    try {
+      if (!(await fetch('/api/invoices/' + id + '/pay', { method: 'POST' })).ok) throw 0;
+      onPaid();
+    } catch { setErr(true); setBusy(false); }
+  };
+  return <section><h2>{inv.number}</h2><p>{inv.total}</p>
+    <button onClick={pay} disabled={busy}>Mark as paid</button>
+    {err && <p role="alert">Could not mark as paid. Please try again.</p>}</section>;
+}
+
+export function InvoicePage({ invoiceId, user }: { invoiceId: string; user: User }) {
+  const [v, setV] = useState(0);
+  return <InvoiceBoundary key={invoiceId + ':' + v} user={user}>
+    <Suspense fallback={<Spinner />}>
+      <InvoiceDetail id={invoiceId} onPaid={() => { cache.delete(invoiceId); setV(n => n + 1); }} />
+    </Suspense>
+  </InvoiceBoundary>;
+}
+--- notes
+- [High] PII sent to the logging vendor — `componentDidCatch` logs the whole `user` object (email, other profile fields) and the raw error · personal data lands in a third-party system, a privacy/compliance problem · log only `user.id`, `error.name` and `info.componentStack`.
+- [High] Retry replays the same failure — the module-level `cache` keeps the rejected promise, so clearing boundary state makes `use()` throw instantly again · the Retry button appears to do nothing · evict the entry when the fetch rejects (and before reset) so the next render refetches.
+- [High] Error persists across navigation — the boundary never resets when `invoiceId` changes · opening another invoice still shows the old error · render the boundary with `key={invoiceId}` (or compare reset keys in `componentDidUpdate`).
+- [High] Failed "Mark as paid" is silent — errors thrown in an async event handler are not caught by error boundaries, so it becomes an unhandled rejection · finance staff think the invoice was paid · keep local `error` state, show it in a `role="alert"` message, or rethrow into render via `setState(() => { throw err })`.
+- [Medium] No pending state or refresh — double clicks send duplicate POSTs and the page never shows the paid status · duplicate payments and stale data · add a `pending` flag that disables the button and evict/refetch the invoice after success.
+- [Low] Raw `error.message` shown to users — leaks internals like `HTTP 500` · confusing UX · show a friendly message.
+- Tests: reject the first fetch then resolve, click Retry and assert the invoice renders; render with an error then change `invoiceId` and assert the error clears; mock `/pay` to 500 and assert an alert shows and the button re-enables; assert `logger.error` payload has no email.
+@@@ Blog Post Page
+--- code
+// app/blog/[slug]/page.tsx
+import type { Metadata } from 'next'
+import { cache } from 'react'
+import { notFound } from 'next/navigation'
+import { getPost } from '@/lib/posts'
+import { Comments } from './Comments'
+
+type Props = {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ page?: string }>
+}
+
+// Dedupe the lookup between generateMetadata and the page within one request.
+const loadPost = cache((slug: string) => getPost(slug))
+
+function parsePage(value?: string) {
+  const n = Number(value)
+  return Number.isInteger(n) && n >= 1 ? n : 1
+}
+
+export async function generateMetadata({ params }: Pick<Props, 'params'>): Promise<Metadata> {
+  const { slug } = await params
+  const post = await loadPost(slug)
+  if (!post) notFound()
+  return { title: post.title }
+}
+
+export default async function PostPage({ params, searchParams }: Props) {
+  const { slug } = await params
+  const { page } = await searchParams
+  const post = await loadPost(slug)
+  if (!post) notFound()
+
+  return (
+    <article>
+      <h1>{post.title}</h1>
+      <div>{post.body}</div>
+      <Comments postId={post.id} page={parsePage(page)} />
+    </article>
+  )
+}
+--- short
+// app/blog/[slug]/page.tsx
+import { cache } from 'react'
+import { notFound } from 'next/navigation'
+import { getPost } from '@/lib/posts'
+import { Comments } from './Comments'
+
+const load = cache((slug: string) => getPost(slug))
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const post = await load((await params).slug)
+  if (!post) notFound()
+  return { title: post.title }
+}
+
+export default async function PostPage({ params, searchParams }: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ page?: string }>
+}) {
+  const post = await load((await params).slug)
+  if (!post) notFound()
+  const n = Number((await searchParams).page)
+
+  return (
+    <article>
+      <h1>{post.title}</h1>
+      <div>{post.body}</div>
+      <Comments postId={post.id} page={Number.isInteger(n) && n > 0 ? n : 1} />
+    </article>
+  )
+}
+--- notes
+- [Critical] Synchronous `params`/`searchParams` — Next.js 16 removed sync access, both are Promises but the types and code treat them as plain objects · `params.slug` is undefined or throws, so every post errors · type them as `Promise<...>` and `await` them in the page and in `generateMetadata` (the async-request-API codemod can migrate this).
+- [High] Unknown slug crashes — `getPost` may return null and `post.title` is dereferenced · a bad URL gives a 500 instead of a 404, bad for users and crawlers · call `notFound()` when the post is missing, in both the page and the metadata function.
+- [Medium] Tab title is the raw slug — `generateMetadata` returns `params.slug` and is not async · wrong titles in tabs, bookmarks and search results · fetch the post and return `{ title: post.title }`; wrap `getPost` in React `cache` so the page and metadata share one query.
+- [Medium] Invalid page number — `Number(undefined)` is `NaN` and negative or fractional values pass through · the comment query breaks or returns nothing · accept only integers >= 1 and default to 1.
+- Tests: request `/blog/my-post` and assert the document title equals the post title; request an unknown slug and assert 404; request `?page=abc`, `?page=-2`, `?page=1.5` and a missing page and assert `Comments` gets `page={1}`; assert `getPost` runs once per request.
+@@@ Order Detail Page
+--- code
+// app/orders/[id]/page.tsx
+import { notFound, redirect } from 'next/navigation'
+import { getSession } from '@/lib/auth'
+import { getOrder } from '@/lib/orders'
+import { logger } from '@/lib/logger'
+import { OrderDetails } from './OrderDetails'
+
+export default async function OrderPage({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}) {
+  const { id } = await params
+
+  // redirect() and notFound() throw control-flow errors: keep them outside try/catch.
+  const session = await getSession()
+  if (!session) redirect('/login')
+
+  let order
+  try {
+    order = await getOrder(id)
+  } catch (err) {
+    logger.error('order page failed', err)
+    throw err // let the route error boundary (error.tsx) render the failure
+  }
+
+  // Same 404 for missing and foreign orders so existence is not leaked.
+  if (!order || order.userId !== session.userId) notFound()
+
+  return <OrderDetails order={order} />
+}
+--- short
+// app/orders/[id]/page.tsx
+import { notFound, redirect } from 'next/navigation'
+import { getSession } from '@/lib/auth'
+import { getOrder } from '@/lib/orders'
+import { logger } from '@/lib/logger'
+import { OrderDetails } from './OrderDetails'
+
+export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const session = await getSession()
+  if (!session) redirect('/login')
+  const order = await getOrder(id).catch(err => {
+    logger.error('order page failed', err)
+    throw err
+  })
+  if (order?.userId !== session.userId) notFound()
+  return <OrderDetails order={order} />
+}
+--- notes
+- [Critical] Insecure direct object reference — the page loads any order by id and never compares `order.userId` with the session · any signed-in customer can read other customers' orders by guessing ids · check `order.userId === session.userId` server-side before rendering.
+- [High] Redirect and 404 are swallowed — `redirect()` and `notFound()` work by throwing special errors, and they sit inside `try` so the `catch` logs them and returns a normal 200 page · signed-out visitors are never sent to `/login` and missing orders never show the 404 · call them outside the `try`, or rethrow with `unstable_rethrow(err)` first in the `catch`.
+- [High] Foreign orders must look like missing ones — returning a different response for "exists but not yours" leaks which ids exist · enumeration of order numbers · return `notFound()` for both cases.
+- [Medium] Failures render a friendly 200 — the catch returns a `<p>` instead of an error status · monitoring, caches and users see a successful page that has no data · log, then rethrow so `error.tsx` renders with an error status.
+- [Low] Expired or invalid session — `getSession()` can return null mid-session · must hit the same login redirect, not crash on `session.userId` · keep the null check before using the session.
+- Tests: signed-out request redirects to `/login`; order owned by another user returns 404 and the same body as a missing id; owner sees the order; mock `getOrder` rejecting and assert the logger call plus the `error.tsx` boundary (500), not a 200.
+@@@ Comment Timestamp Hydration
+--- code
+'use client'
+import { useEffect, useId, useState } from 'react'
+
+type Props = { postedAt: string; author: string }
+
+// Fixed locale and zone: server and browser format identically.
+const exactFormat = new Intl.DateTimeFormat('vi-VN', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+  timeZone: 'Asia/Ho_Chi_Minh',
+})
+
+export function CommentMeta({ postedAt, author }: Props) {
+  const id = useId() // stable across server render and hydration
+  const posted = new Date(postedAt)
+  const valid = !Number.isNaN(posted.getTime())
+  const [now, setNow] = useState<number | null>(null)
+
+  // The relative time depends on "now", so compute it only after mount.
+  useEffect(() => {
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 60000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const minutes =
+    now === null || !valid ? null : Math.max(0, Math.round((now - posted.getTime()) / 60000))
+
+  return (
+    <div>
+      <span aria-describedby={valid ? id : undefined}>{author}</span>
+      {minutes !== null && <span> · {minutes} minutes ago</span>}
+      {valid && (
+        <time id={id} dateTime={postedAt}>
+          {exactFormat.format(posted)}
+        </time>
+      )}
+    </div>
+  )
+}
+--- short
+'use client'
+import { useEffect, useId, useState } from 'react'
+
+const fmt = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
+
+export function CommentMeta({ postedAt, author }: { postedAt: string; author: string }) {
+  const id = useId()
+  const t = new Date(postedAt).getTime()
+  const ok = !isNaN(t)
+  const [now, setNow] = useState(0)
+  useEffect(() => {
+    setNow(Date.now())
+    const i = setInterval(() => setNow(Date.now()), 60000)
+    return () => clearInterval(i)
+  }, [])
+
+  return (
+    <div>
+      <span aria-describedby={ok ? id : undefined}>{author}</span>
+      {ok && now > 0 && <span> · {Math.max(0, Math.round((now - t) / 60000))} minutes ago</span>}
+      {ok && <time id={id} dateTime={postedAt}>{fmt.format(t)}</time>}
+    </div>
+  )
+}
+--- notes
+- [High] Random id breaks hydration and the accessibility link — `Math.random()` yields a different id on server and client, so `aria-describedby` points to nothing and React warns · screen readers lose the exact date · use `useId()`.
+- [High] Relative time differs between render and hydration — `Date.now()` runs during render, so the server minutes are not the client minutes · mismatch warnings and a visible text jump · render nothing (or a stable value) first and compute "N minutes ago" in `useEffect` state, optionally refreshed on an interval.
+- [High] Locale and timezone dependent date — `toLocaleString()` uses the server's and the browser's own locale/zone · different text on each side, and not Vietnam time as required · use `Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', ... })` with fixed options.
+- [Medium] `suppressHydrationWarning` hides real bugs — it only covers one level of text and attributes, not the children's ids · mismatches ship unnoticed · remove it once the values are deterministic.
+- [Low] Invalid `postedAt` — an unparsable string gives `NaN` minutes and "Invalid Date" · broken UI · guard with `isNaN(date.getTime())` and omit the time parts.
+- Tests: render to string with the server in UTC and hydrate in another zone and assert no hydration warning; assert the `time` text shows Asia/Ho_Chi_Minh time and `aria-describedby` equals the `time` id; with fake timers assert minutes update after 60 s; pass `postedAt="oops"` and assert no crash.
+@@@ Weather Widget
+--- code
+// .env.local  (server-only; rotate the previously exposed key)
+// WEATHER_KEY=wk_live_...   <- no NEXT_PUBLIC_ prefix
+
+// app/api/weather/route.ts
+import 'server-only'
+import { NextResponse, type NextRequest } from 'next/server'
+
+export async function GET(req: NextRequest) {
+  const city = req.nextUrl.searchParams.get('city')?.trim()
+  if (!city || city.length > 100) {
+    return NextResponse.json({ error: 'City is required' }, { status: 400 })
+  }
+  const url = new URL('https://api.weather.example/v1/current')
+  url.searchParams.set('q', city) // encodes spaces and accents
+  url.searchParams.set('key', process.env.WEATHER_KEY!)
+  try {
+    const res = await fetch(url, { cache: 'no-store' })
+    if (!res.ok) throw new Error('Provider ' + res.status)
+    const data = await res.json()
+    return NextResponse.json({ temp: data.main.temp as number })
+  } catch {
+    return NextResponse.json({ error: 'Weather unavailable' }, { status: 502 })
+  }
+}
+
+// app/weather/WeatherWidget.tsx
+'use client'
+import { useEffect, useState } from 'react'
+
+export function WeatherWidget({ city }: { city: string }) {
+  const [temp, setTemp] = useState<number | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    setTemp(null)
+    setFailed(false)
+    fetch('/api/weather?city=' + encodeURIComponent(city), { signal: ctrl.signal })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then(d => setTemp(d.temp))
+      .catch(err => {
+        if (err.name !== 'AbortError') setFailed(true)
+      })
+    return () => ctrl.abort()
+  }, [city])
+
+  if (failed) return <p role="alert">Weather is unavailable right now. Please try again later.</p>
+  return <p>{temp === null ? 'Loading…' : temp + '°C'}</p>
+}
+--- short
+// .env.local: WEATHER_KEY=wk_live_... (server-only, no NEXT_PUBLIC_; rotate the leaked key)
+
+// app/api/weather/route.ts
+import 'server-only'
+import { NextResponse, type NextRequest } from 'next/server'
+
+export async function GET(req: NextRequest) {
+  const city = req.nextUrl.searchParams.get('city')?.trim()
+  if (!city || city.length > 100) return NextResponse.json({ error: 'City is required' }, { status: 400 })
+  const url = new URL('https://api.weather.example/v1/current')
+  url.search = new URLSearchParams({ q: city, key: process.env.WEATHER_KEY! }).toString()
+  try {
+    const res = await fetch(url, { cache: 'no-store' })
+    if (!res.ok) throw 0
+    return NextResponse.json({ temp: (await res.json()).main.temp })
+  } catch {
+    return NextResponse.json({ error: 'Weather unavailable' }, { status: 502 })
+  }
+}
+
+// app/weather/WeatherWidget.tsx
+'use client'
+import { useEffect, useState } from 'react'
+
+export function WeatherWidget({ city }: { city: string }) {
+  const [temp, setTemp] = useState<number | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const c = new AbortController()
+    setTemp(null); setFailed(false)
+    fetch('/api/weather?city=' + encodeURIComponent(city), { signal: c.signal })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(d => setTemp(d.temp), e => e?.name !== 'AbortError' && setFailed(true))
+    return () => c.abort()
+  }, [city])
+  if (failed) return <p role="alert">Weather is unavailable right now.</p>
+  return <p>{temp === null ? 'Loading…' : temp + '°C'}</p>
+}
+--- notes
+- [Critical] Paid API key shipped to every browser — `NEXT_PUBLIC_` variables are inlined into the client bundle at build time, so `wk_live_...` is readable by anyone · key theft and billing abuse · rotate the key now, rename it to a non-public `WEATHER_KEY`, and call the provider only from a route handler, Server Component or server action (add `server-only`).
+- [High] City is concatenated into the URL — spaces, accents and `&` are not encoded · `São Paulo` or `Hồ Chí Minh` break the query and input can inject parameters · build the URL with `URLSearchParams` or `encodeURIComponent`.
+- [High] Effect never refetches — the dependency array is `[]`, so the widget ignores later `city` changes · shows the wrong city's temperature · add `city` to the deps and reset the loading state.
+- [Medium] Race between requests — slow responses for an old city can finish last and overwrite the new value · wrong temperature displayed · abort in cleanup with `AbortController` (or an ignore flag).
+- [Medium] No error handling — no `res.ok` check and no `catch`, and `d.main.temp` throws on an error payload · provider errors become an unhandled rejection or stuck "Loading…" · check `ok`, catch, and show a friendly message.
+- Tests: grep the built `.next/static` output for the key and assert it is absent; request `São Paulo` and assert the provider receives the encoded query; change `city` with the first response delayed and assert the latest city wins; mock a provider 500 and assert the friendly message.
+@@@ Product Search Filters
+--- code
+// app/search/page.tsx
+import { Suspense } from 'react'
+import { SearchFilters } from './SearchFilters'
+import { Results } from './Results'
+
+export default function SearchPage() {
+  return (
+    <main>
+      {/* useSearchParams needs a Suspense boundary on a prerendered route; Results stay in the static HTML */}
+      <Suspense
+        fallback={
+          <select disabled aria-label="Sort by">
+            <option>Relevance</option>
+          </select>
+        }
+      >
+        <SearchFilters />
+      </Suspense>
+      <Results />
+    </main>
+  )
+}
+
+// app/search/SearchFilters.tsx
+'use client'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+
+export function SearchFilters() {
+  const params = useSearchParams()
+  const router = useRouter()
+  const pathname = usePathname()
+  const sort = params.get('sort') ?? 'relevance'
+
+  function onChange(value: string) {
+    const next = new URLSearchParams(params.toString()) // keep q and other filters
+    next.set('sort', value)
+    next.delete('page') // back to the first page
+    router.replace(pathname + '?' + next.toString())
+  }
+
+  return (
+    <>
+      <label htmlFor="sort">Sort by</label>
+      <select id="sort" value={sort} onChange={e => onChange(e.target.value)}>
+        <option value="relevance">Relevance</option>
+        <option value="price">Price</option>
+        <option value="newest">Newest</option>
+      </select>
+    </>
+  )
+}
+--- short
+// app/search/page.tsx
+import { Suspense } from 'react'
+import { SearchFilters } from './SearchFilters'
+import { Results } from './Results'
+
+export default function SearchPage() {
+  return (
+    <main>
+      <Suspense fallback={<select disabled aria-label="Sort by"><option>Relevance</option></select>}>
+        <SearchFilters />
+      </Suspense>
+      <Results />
+    </main>
+  )
+}
+
+// app/search/SearchFilters.tsx
+'use client'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+
+export function SearchFilters() {
+  const params = useSearchParams()
+  const router = useRouter()
+  const path = usePathname()
+  return (
+    <label>
+      Sort by
+      <select
+        value={params.get('sort') ?? 'relevance'}
+        onChange={e => {
+          const q = new URLSearchParams(params)
+          q.set('sort', e.target.value)
+          q.delete('page')
+          router.replace(path + '?' + q)
+        }}
+      >
+        <option value="relevance">Relevance</option>
+        <option value="price">Price</option>
+        <option value="newest">Newest</option>
+      </select>
+    </label>
+  )
+}
+--- notes
+- [High] `useSearchParams` without Suspense on a static route — the component opts the page out of prerendering up to the nearest boundary (build error `missing-suspense-with-csr-bailout`, or client-only rendering) · the result list would not be in the initial HTML · wrap `SearchFilters` in `<Suspense>` with a fallback so `Results` stay static.
+- [High] Filters are lost on change — the URL is rebuilt as `'/search?sort=' + value`, dropping `q` and every other filter, and any `page` · users lose their search each time they sort · copy `new URLSearchParams(params)`, set `sort`, delete `page`.
+- [Medium] Unencoded manual URL building — string concatenation breaks on special characters · malformed query strings · let `URLSearchParams` serialize and use `usePathname()` instead of a hard-coded path.
+- [Medium] Select is unlabeled — no `<label>` or `aria-label` · screen readers announce an unnamed combobox · add a visible label linked by `htmlFor`/`id` (and a label on the fallback).
+- [Low] `router.push` adds a history entry per change — back button needs many presses · use `router.replace` for filter tweaks.
+- Tests: build and assert the output HTML for `/search` contains the results markup; open `/search?q=shoes&brand=a&page=3`, change sort and assert the URL is `?q=shoes&brand=a&sort=price` without `page`; tab to the select and assert its accessible name is "Sort by".
+@@@ Login Return Flow
+--- code
+// app/login/actions.ts
+'use server'
+import { redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
+import { verifyCredentials, createSession } from '@/lib/auth'
+
+const FALLBACK = '/dashboard'
+const BASE = 'http://app.invalid' // dummy origin used only to resolve and compare
+
+// Accept only same-site relative paths: "/x", never "//host", "/\host" or absolute URLs.
+function safeNext(raw: FormDataEntryValue | null): string {
+  const value = typeof raw === 'string' ? raw : ''
+  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return FALLBACK
+  try {
+    const url = new URL(value, BASE)
+    const path = url.pathname + url.search + url.hash
+    if (url.origin !== BASE || path.startsWith('//')) return FALLBACK
+    return path
+  } catch {
+    return FALLBACK
+  }
+}
+
+export async function login(formData: FormData) {
+  const email = String(formData.get('email') ?? '').trim()
+  const password = String(formData.get('password') ?? '')
+  const next = safeNext(formData.get('next'))
+
+  const user = email && password ? await verifyCredentials(email, password) : null
+  if (!user) {
+    redirect('/login?error=invalid_credentials') // generic: no email echo, no enumeration
+  }
+
+  const token = await createSession(user.id)
+  const store = await cookies()
+  store.set('session', token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 7,
+  })
+  redirect(next)
+}
+--- short
+// app/login/actions.ts
+'use server'
+import { redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
+import { verifyCredentials, createSession } from '@/lib/auth'
+
+const BASE = 'http://app.invalid'
+
+function safeNext(raw: FormDataEntryValue | null) {
+  const v = typeof raw === 'string' ? raw : ''
+  try {
+    const u = new URL(v, BASE)
+    const p = u.pathname + u.search + u.hash
+    if (v[0] === '/' && !v.includes('\\') && u.origin === BASE && p[1] !== '/') return p
+  } catch {}
+  return '/dashboard'
+}
+
+export async function login(formData: FormData) {
+  const email = String(formData.get('email') ?? '').trim()
+  const password = String(formData.get('password') ?? '')
+  const user = email && password ? await verifyCredentials(email, password) : null
+  if (!user) redirect('/login?error=invalid_credentials')
+
+  const token = await createSession(user.id)
+  ;(await cookies()).set('session', token, {
+    httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 604800,
+  })
+  redirect(safeNext(formData.get('next')))
+}
+--- notes
+- [Critical] Open redirect — `next` from a hidden field goes straight to `redirect()`, so `https://evil.com`, `//evil.com` or `/\evil.com` are followed after a real login · perfect phishing vector from a trusted domain · allow only relative paths starting with a single `/`, resolve with `new URL(value, base)` and compare the origin, otherwise use `/dashboard`.
+- [High] Session cookie is unprotected — `cookies().set('session', token)` sets no flags, and `cookies()` is async in Next 15+ so it is not awaited either · JavaScript (XSS) can read it, it can travel over HTTP and the call fails · `await cookies()` and set `httpOnly`, `secure`, `sameSite: 'lax'`, `path: '/'`, `maxAge`.
+- [High] User enumeration and reflected input — the error says "Wrong password for <email>" and puts unencoded input in the URL · attackers learn which emails exist and can inject text into the login page · redirect with a generic code such as `invalid_credentials` and map it to fixed copy.
+- [Medium] No input validation or throttling — empty strings or `"null"` reach `verifyCredentials`, and there is no brute-force limit · credential stuffing is easy · reject missing fields and add per-IP/per-account rate limiting.
+- Tests: submit `next` values `https://evil.com`, `//evil.com`, `/\evil.com`, `/%09/evil.com` and assert redirect to `/dashboard`; `next=/orders?id=1` is honored; assert `Set-Cookie` contains `HttpOnly; Secure; SameSite=Lax`; wrong email and wrong password give identical responses.
+@@@ Account Dashboard Page
+--- code
+// app/dashboard/page.tsx
+import { Suspense } from 'react'
+import { redirect } from 'next/navigation'
+import { getUser, getProjects, getNotifications, getUsageStats } from '@/lib/data'
+import { Header, ProjectList, UsageChart } from './components'
+
+async function Usage({ stats }: { stats: ReturnType<typeof getUsageStats> }) {
+  const data = await stats // never rejects: see the catch below
+  if (!data) return <p role="status">Usage statistics are unavailable right now.</p>
+  return <UsageChart stats={data} />
+}
+
+export default async function Dashboard() {
+  const user = await getUser()
+  if (!user) redirect('/login')
+
+  // Start the slow optional call right away; failure becomes null so the page still renders.
+  const stats = getUsageStats(user.id).catch(() => null)
+
+  // Independent calls run in parallel after the user is known.
+  const [projects, notifications] = await Promise.all([
+    getProjects(user.id),
+    getNotifications(user.id),
+  ])
+
+  return (
+    <div>
+      <Header user={user} unread={notifications.filter(n => !n.read).length} />
+      <ProjectList projects={projects} />
+      <Suspense fallback={<div aria-busy="true">Loading usage…</div>}>
+        <Usage stats={stats as never} />
+      </Suspense>
+    </div>
+  )
+}
+--- short
+// app/dashboard/page.tsx
+import { Suspense } from 'react'
+import { redirect } from 'next/navigation'
+import { getUser, getProjects, getNotifications, getUsageStats } from '@/lib/data'
+import { Header, ProjectList, UsageChart } from './components'
+
+async function Usage({ stats }: { stats: Promise<any> }) {
+  const data = await stats
+  return data ? <UsageChart stats={data} /> : <p role="status">Usage statistics are unavailable.</p>
+}
+
+export default async function Dashboard() {
+  const user = await getUser()
+  if (!user) redirect('/login')
+  const stats = getUsageStats(user.id).catch(() => null)
+  const [projects, notifications] = await Promise.all([getProjects(user.id), getNotifications(user.id)])
+
+  return (
+    <div>
+      <Header user={user} unread={notifications.filter(n => !n.read).length} />
+      <ProjectList projects={projects} />
+      <Suspense fallback={<div aria-busy="true">Loading usage…</div>}>
+        <Usage stats={stats} />
+      </Suspense>
+    </div>
+  )
+}
+--- notes
+- [High] Request waterfall — four sequential `await`s add up to roughly 0.8 to 3.2 s before anything is sent · the header and projects appear far later than necessary · after `getUser()`, start `getProjects` and `getNotifications` together with `Promise.all` (they only need `user.id`; note it rejects fast if either fails).
+- [High] Slow optional stats block the whole page — `getUsageStats` is awaited before any HTML is returned · users wait on the least important data · move it into its own async Server Component inside `<Suspense>` with a skeleton so it streams after the header and project list.
+- [High] Stats failure takes the dashboard down — one rejected call throws for the entire route · header and projects disappear because of an optional chart · catch it (or use an error boundary) and render a small fallback message.
+- [Medium] Missing signed-out handling — `getUser()` can return null and `user.id` then throws · visitors get an error instead of the login page · `redirect('/login')` right after `getUser()`.
+- [Low] Trade-offs — a route-level `loading.tsx` would hide the header too; Suspense around only the chart keeps the critical content fast · prefer the narrow boundary.
+- Tests: mock each call with a 500 ms delay and assert total time is about 1.0 s, not 2.0 s; make `getUsageStats` reject and assert header and projects still render with the fallback; with null user assert redirect to `/login`; assert the skeleton is streamed before stats resolve.
+@@@ Marketing Hero Section
+--- code
+// app/products/[id]/Hero.tsx
+import Image from 'next/image'
+
+type Product = { name: string; imageUrl: string; gallery: string[] }
+
+export function Hero({ product }: { product: Product }) {
+  return (
+    <section className="hero">
+      {/* fill needs a positioned parent with dimensions */}
+      <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9' }}>
+        <Image
+          src={product.imageUrl}
+          alt={product.name}
+          fill
+          preload
+          sizes="(min-width: 1024px) 50vw, 100vw"
+          style={{ objectFit: 'cover' }}
+        />
+      </div>
+      <h1>{product.name}</h1>
+      <div className="gallery">
+        {product.gallery.map((url, i) => (
+          <Image
+            key={url}
+            src={url}
+            alt={product.name + ' - photo ' + (i + 1)}
+            width={160}
+            height={120}
+            sizes="160px"
+          />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+// next.config.ts
+import type { NextConfig } from 'next'
+
+const nextConfig: NextConfig = {
+  images: {
+    remotePatterns: [{ protocol: 'https', hostname: 'cdn.example.com', pathname: '/products/**' }],
+  },
+}
+export default nextConfig
+--- short
+// app/products/[id]/Hero.tsx
+import Image from 'next/image'
+
+type Product = { name: string; imageUrl: string; gallery: string[] }
+
+export function Hero({ product }: { product: Product }) {
+  return (
+    <section className="hero">
+      <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9' }}>
+        <Image src={product.imageUrl} alt={product.name} fill preload sizes="(min-width: 1024px) 50vw, 100vw" />
+      </div>
+      <h1>{product.name}</h1>
+      <div className="gallery">
+        {product.gallery.map((url, i) => (
+          <Image key={url} src={url} alt={`${product.name} ${i + 1}`} width={160} height={120} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+// next.config.ts
+export default {
+  images: { remotePatterns: [{ protocol: 'https', hostname: 'cdn.example.com' }] },
+}
+--- notes
+- [High] LCP image is lazy — `loading="lazy"` on the hero delays the largest above-the-fold element · poor Largest Contentful Paint and Core Web Vitals · remove it and mark the image as high priority (`preload` in Next 16, `priority` in older versions).
+- [High] Wildcard `remotePatterns` — `hostname: '**'` lets the image optimizer fetch and resize any remote host · it becomes an open proxy and a cost/abuse vector (SSRF-style traffic, bandwidth bills) · allow only the CDN hostname and, ideally, a path prefix.
+- [Medium] `fill` without `sizes` — the browser assumes 100vw and downloads oversized files on desktop where the hero is half width · wasted bytes and slower LCP · add `sizes="(min-width: 1024px) 50vw, 100vw"`.
+- [Medium] Gallery uses raw `<img>` — no optimization, no dimensions, so thumbnails shift layout as they load · CLS and heavy downloads · use `next/image` with `width`/`height` (or aspect-ratio box) and a small `sizes`.
+- [Medium] Missing alt text — hero has `alt=""` and thumbnails have none · screen reader users get no description · give meaningful alt text derived from the product name.
+- [Low] `fill` needs a positioned parent with a size; otherwise the image collapses or overflows · wrap it in a `position: relative` box with an aspect ratio.
+- Tests: Lighthouse/LCP check that the hero is requested early with `fetchpriority=high` and no `loading=lazy`; assert the `srcset` picks a half-width size at 1280px; request an image from a non-allowed host and expect a 400; axe check that all images have alt; assert zero CLS in the gallery.
+@@@ Blog Post Server Actions
+--- code
+// app/posts/[id]/edit/actions.ts
+'use server'
+import { z } from 'zod'
+import { db } from '@/lib/db'
+import { getSession } from '@/lib/auth'
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+
+export type ActionResult =
+  | { ok: true }
+  | { ok: false; error: string; fieldErrors?: Record<string, string[] | undefined> }
+
+// Only whitelisted fields: unknown keys (authorId, published, ...) are stripped.
+const updateSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().trim().min(1).max(120),
+  body: z.string().max(20000),
+})
+
+// Actions are public POST endpoints: authenticate and authorize inside every one.
+async function authorize(id: string) {
+  const session = await getSession()
+  if (!session) return null
+  const post = await db.post.findUnique({ where: { id }, select: { authorId: true } })
+  if (!post) return null
+  const isEditor = session.user.role === 'editor'
+  if (!isEditor && post.authorId !== session.user.id) return null
+  return { isEditor }
+}
+
+const DENIED: ActionResult = { ok: false, error: 'You are not allowed to do this.' }
+
+export async function updatePost(input: unknown): Promise<ActionResult> {
+  const parsed = updateSchema.safeParse(input)
+  if (!parsed.success) {
+    return { ok: false, error: 'Please fix the highlighted fields.', fieldErrors: parsed.error.flatten().fieldErrors }
+  }
+  const { id, title, body } = parsed.data
+  if (!(await authorize(id))) return DENIED
+  await db.post.update({ where: { id }, data: { title, body } })
+  revalidatePath('/posts')
+  revalidatePath('/posts/' + id)
+  redirect('/posts/' + id)
+}
+
+export async function setPublished(id: string, published: boolean): Promise<ActionResult> {
+  const auth = z.string().min(1).safeParse(id).success && (await authorize(id))
+  if (!auth || !auth.isEditor || typeof published !== 'boolean') return DENIED
+  await db.post.update({ where: { id }, data: { published } })
+  revalidatePath('/posts')
+  revalidatePath('/posts/' + id)
+  return { ok: true }
+}
+
+export async function deletePost(id: string): Promise<ActionResult> {
+  if (typeof id !== 'string' || !id || !(await authorize(id))) return DENIED
+  await db.post.delete({ where: { id } })
+  revalidatePath('/posts')
+  revalidatePath('/posts/' + id)
+  redirect('/posts')
+}
+
+// app/posts/[id]/edit/EditForm.tsx
+'use client'
+import { useState } from 'react'
+import * as actions from './actions'
+
+type Post = { id: string; title: string; body: string; published: boolean }
+
+export function EditForm({ post }: { post: Post }) {
+  const [error, setError] = useState<string | null>(null)
+
+  return (
+    <form
+      action={async fd => {
+        const res = await actions.updatePost({
+          id: post.id,
+          title: String(fd.get('title') ?? ''),
+          body: String(fd.get('body') ?? ''),
+        })
+        if (res && !res.ok) setError(res.error)
+      }}
+    >
+      <input name="title" defaultValue={post.title} maxLength={120} required />
+      <textarea name="body" defaultValue={post.body} maxLength={20000} />
+      {error && <p role="alert">{error}</p>}
+      <button>Save</button>
+      <button
+        type="button"
+        onClick={async () => {
+          if (!window.confirm('Delete this post?')) return
+          const res = await actions.deletePost(post.id)
+          if (res && !res.ok) setError(res.error)
+        }}
+      >
+        Delete
+      </button>
+    </form>
+  )
+}
+--- short
+// app/posts/[id]/edit/actions.ts
+'use server'
+import { z } from 'zod'
+import { db } from '@/lib/db'
+import { getSession } from '@/lib/auth'
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+
+export type ActionResult = { ok: true } | { ok: false; error: string }
+const schema = z.object({ id: z.string().min(1), title: z.string().trim().min(1).max(120), body: z.string().max(20000) })
+const denied: ActionResult = { ok: false, error: 'You are not allowed to do this.' }
+
+async function authorize(id: unknown) {
+  const s = await getSession()
+  const post = s && typeof id === 'string' && (await db.post.findUnique({ where: { id }, select: { authorId: true } }))
+  if (!s || !post) return null
+  const editor = s.user.role === 'editor'
+  return editor || post.authorId === s.user.id ? { editor } : null
+}
+
+const refresh = (id: string) => { revalidatePath('/posts'); revalidatePath('/posts/' + id) }
+
+export async function updatePost(input: unknown): Promise<ActionResult> {
+  const p = schema.safeParse(input)
+  if (!p.success) return { ok: false, error: 'Title is 1-120 characters and body at most 20,000.' }
+  const { id, title, body } = p.data
+  if (!(await authorize(id))) return denied
+  await db.post.update({ where: { id }, data: { title, body } })
+  refresh(id)
+  redirect('/posts/' + id)
+}
+
+export async function setPublished(id: string, published: boolean): Promise<ActionResult> {
+  if (!(await authorize(id))?.editor || typeof published !== 'boolean') return denied
+  await db.post.update({ where: { id }, data: { published } })
+  refresh(id)
+  return { ok: true }
+}
+
+export async function deletePost(id: string): Promise<ActionResult> {
+  if (!(await authorize(id))) return denied
+  await db.post.delete({ where: { id } })
+  refresh(id)
+  redirect('/posts')
+}
+
+// app/posts/[id]/edit/EditForm.tsx
+'use client'
+import { useState } from 'react'
+import * as actions from './actions'
+
+export function EditForm({ post }: { post: { id: string; title: string; body: string; published: boolean } }) {
+  const [error, setError] = useState('')
+  const show = (r: actions.ActionResult | void) => r && !r.ok && setError(r.error)
+  return (
+    <form action={async fd => show(await actions.updatePost({ id: post.id, title: String(fd.get('title')), body: String(fd.get('body')) }))}>
+      <input name="title" defaultValue={post.title} maxLength={120} required />
+      <textarea name="body" defaultValue={post.body} maxLength={20000} />
+      {error && <p role="alert">{error}</p>}
+      <button>Save</button>
+      <button type="button" onClick={async () => confirm('Delete this post?') && show(await actions.deletePost(post.id))}>Delete</button>
+    </form>
+  )
+}
+--- notes
+- [Critical] No authentication or authorization — Server Actions are public POST endpoints callable with any arguments, yet `updatePost` and `deletePost` never check the session, ownership or editor role (IDOR) · anyone can edit or delete any post · call `getSession()` inside each action and allow only the author or an editor; hiding buttons in the UI is not authorization.
+- [Critical] Mass assignment and unauthorized publishing — `data: input` writes whatever the client sends (`published`, `authorId`, other columns) · authors can publish or reassign posts, violating the editors-only rule · pass an explicit `{ title, body }`, and handle `published` in a separate action that requires the editor role.
+- [High] No runtime validation — the TypeScript type is not enforced on incoming data, and length limits do not exist · empty titles, giant bodies, wrong types reach the DB · validate with `zod` (title trimmed 1-120, body at most 20,000) and return field errors.
+- [High] Wrong revalidation and redirect — update revalidates only `/posts`, delete revalidates only the deleted page and never leaves it · stale post page or list, user stuck on a missing post · revalidate both `/posts` and `/posts/[id]` on every change and `redirect('/posts')` after delete.
+- [Medium] Errors are thrown or ignored — failures surface as an opaque 500 or silent rejection · authors do not know why saving failed · return typed `{ ok: false, error }` results and show them in a `role="alert"` message.
+- [Low] Delete has no confirmation · accidental data loss · add a confirm step.
+- Tests: call each action as signed-out, as another author, as the author and as an editor; send `{ authorId: 'x', published: true }` as an author and assert it is ignored/denied; 121-char title and 20,001-char body are rejected; delete redirects to `/posts` and the list no longer shows the post.
+@@@ Add To Cart Action
+--- code
+// app/products/[id]/page.tsx
+import { getProduct } from '@/lib/catalog'
+import { getSession } from '@/lib/auth'
+import { notFound } from 'next/navigation'
+import { AddToCartForm } from './AddToCartForm'
+
+export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const product = await getProduct(id)
+  if (!product) notFound()
+  const session = await getSession()
+  // Display only: the action recomputes the real price on the server.
+  const price = session?.user.isMember ? product.memberPrice : product.price
+
+  return (
+    <AddToCartForm productId={product.id} max={product.stock}>
+      <h1>{product.name}</h1>
+      <p>{price} VND</p>
+    </AddToCartForm>
+  )
+}
+
+// app/products/[id]/AddToCartForm.tsx
+'use client'
+import { useActionState, type ReactNode } from 'react'
+import { addToCart } from './actions'
+
+export function AddToCartForm({ productId, max, children }: { productId: string; max: number; children: ReactNode }) {
+  const [state, action, pending] = useActionState(addToCart.bind(null, productId), null)
+  return (
+    <form action={action}>
+      {children}
+      <label>
+        Quantity
+        <input name="qty" type="number" min={1} max={max} step={1} defaultValue={1} />
+      </label>
+      <button disabled={pending}>Add to cart</button>
+      {state && <p role={state.ok ? 'status' : 'alert'}>{state.message}</p>}
+    </form>
+  )
+}
+
+// app/products/[id]/actions.ts
+'use server'
+import { db } from '@/lib/db'
+import { getProduct } from '@/lib/catalog'
+import { getSession } from '@/lib/auth'
+import { updateTag } from 'next/cache'
+import { notFound, redirect } from 'next/navigation'
+
+export type CartState = { ok: boolean; message: string } | null
+
+// Only the product id is bound (it is client-visible); identity and price come from the server.
+export async function addToCart(productId: string, _prev: CartState, formData: FormData): Promise<CartState> {
+  const session = await getSession()
+  if (!session) redirect('/login?next=' + encodeURIComponent('/products/' + productId))
+
+  const product = await getProduct(productId)
+  if (!product) notFound()
+
+  const qty = Number(formData.get('qty'))
+  if (!Number.isInteger(qty) || qty < 1 || qty > product.stock) {
+    return { ok: false, message: 'Choose a whole quantity from 1 to ' + product.stock + '.' }
+  }
+
+  const userId = session.user.id
+  const price = session.user.isMember ? product.memberPrice : product.price
+  const where = { userId_productId: { userId, productId } }
+
+  const added = await db.$transaction(async tx => {
+    const line = await tx.cartItem.findUnique({ where })
+    const total = (line?.qty ?? 0) + qty
+    if (total > product.stock) return false
+    await tx.cartItem.upsert({ where, update: { qty: total, price }, create: { userId, productId, price, qty } })
+    return true
+  })
+  if (!added) return { ok: false, message: 'Not enough stock for that quantity.' }
+
+  updateTag('cart:' + userId) // read-your-own-writes: the badge shows the new count immediately
+  return { ok: true, message: 'Added to cart.' }
+}
+--- short
+// app/products/[id]/page.tsx
+import { getProduct } from '@/lib/catalog'
+import { getSession } from '@/lib/auth'
+import { notFound } from 'next/navigation'
+import { AddToCartForm } from './AddToCartForm'
+
+export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
+  const product = await getProduct((await params).id)
+  if (!product) notFound()
+  const session = await getSession()
+  return (
+    <AddToCartForm productId={product.id} max={product.stock}>
+      <h1>{product.name}</h1>
+      <p>{session?.user.isMember ? product.memberPrice : product.price} VND</p>
+    </AddToCartForm>
+  )
+}
+
+// app/products/[id]/AddToCartForm.tsx
+'use client'
+import { useActionState, type ReactNode } from 'react'
+import { addToCart } from './actions'
+
+export function AddToCartForm({ productId, max, children }: { productId: string; max: number; children: ReactNode }) {
+  const [s, action, pending] = useActionState(addToCart.bind(null, productId), null)
+  return (
+    <form action={action}>
+      {children}
+      <label>Quantity <input name="qty" type="number" min={1} max={max} step={1} defaultValue={1} /></label>
+      <button disabled={pending}>Add to cart</button>
+      {s && <p role={s.ok ? 'status' : 'alert'}>{s.message}</p>}
+    </form>
+  )
+}
+
+// app/products/[id]/actions.ts
+'use server'
+import { db } from '@/lib/db'
+import { getProduct } from '@/lib/catalog'
+import { getSession } from '@/lib/auth'
+import { updateTag } from 'next/cache'
+import { notFound, redirect } from 'next/navigation'
+
+export type CartState = { ok: boolean; message: string } | null
+
+export async function addToCart(productId: string, _p: CartState, fd: FormData): Promise<CartState> {
+  const s = await getSession()
+  if (!s) redirect('/login?next=' + encodeURIComponent('/products/' + productId))
+  const product = await getProduct(productId)
+  if (!product) notFound()
+  const qty = Number(fd.get('qty'))
+  if (!Number.isInteger(qty) || qty < 1 || qty > product.stock) return { ok: false, message: `Choose a whole quantity from 1 to ${product.stock}.` }
+
+  const userId = s.user.id
+  const price = s.user.isMember ? product.memberPrice : product.price
+  const where = { userId_productId: { userId, productId } }
+  const ok = await db.$transaction(async tx => {
+    const total = ((await tx.cartItem.findUnique({ where }))?.qty ?? 0) + qty
+    if (total > product.stock) return false
+    await tx.cartItem.upsert({ where, update: { qty: total, price }, create: { userId, productId, price, qty } })
+    return true
+  })
+  if (!ok) return { ok: false, message: 'Not enough stock for that quantity.' }
+  updateTag('cart:' + userId)
+  return { ok: true, message: 'Added to cart.' }
+}
+--- notes
+- [Critical] Price and identity are client-controlled — values passed through `.bind(null, id, price, userId)` are serialized to the browser (not encrypted or signed like closure variables), so anyone can replay the action with `price: 1` or another `userId` · price tampering and writing into other users' carts · bind only `productId`, read the user from the verified session and recompute member vs regular price from the DB inside the action.
+- [High] No quantity validation — `Number(formData.get('qty'))` accepts `NaN`, negatives, fractions and quantities above stock · corrupt carts, oversells · require an integer from 1 to `product.stock` server-side (the HTML `min` is not enforcement).
+- [High] Signed-out users create orphan rows — `userId` may be `undefined` and the action proceeds · anonymous carts that nobody owns · redirect to `/login` (or return an error) when there is no session, and `notFound()` for a missing product.
+- [Medium] `create` duplicates lines — adding the same product twice inserts two rows · wrong totals · upsert/increment the existing line inside a transaction, capping the total at stock.
+- [Medium] Stale cart badge — `revalidateTag('cart')` is a global, deprecated single-argument call; the two-argument form is stale-while-revalidate, so the old count can still show and one user's write invalidates everyone · use `updateTag('cart:' + userId)` in the Server Action for read-your-own-writes.
+- Tests: replay the action with forged `price`/`userId` and assert they are ignored; qty `0`, `-1`, `1.5`, `abc`, `stock+1` all rejected; add the same product twice and assert one line with summed qty; member vs non-member price stored; badge shows the new count right after submit.
+@@@ Admin Area Protection
+--- code
+// proxy.ts (Next.js 16: replaces middleware.ts, runs on the Node runtime)
+// Optimistic redirect only. Real authorization happens in the data access layer below.
+import { NextResponse, type NextRequest } from 'next/server'
+
+export function proxy(req: NextRequest) {
+  if (!req.cookies.has('session')) {
+    return NextResponse.redirect(new URL('/login', req.url))
+  }
+  return NextResponse.next()
+}
+
+export const config = { matcher: ['/dashboard/:path*', '/admin/:path*'] }
+
+// lib/dal.ts
+import 'server-only'
+import { cache } from 'react'
+import { redirect } from 'next/navigation'
+import { db } from '@/lib/db'
+import { getSession } from '@/lib/auth' // verifies the signed session and loads the role from the database
+
+export const requireAdmin = cache(async () => {
+  const session = await getSession()
+  if (!session) redirect('/login')
+  if (session.user.role !== 'admin') redirect('/')
+  return session.user
+})
+
+export async function listAdminUsers() {
+  await requireAdmin()
+  // Only the fields the table shows: never passwordHash, tokens, etc.
+  return db.user.findMany({
+    select: { id: true, name: true, email: true, role: true, banned: true },
+  })
+}
+
+export async function setBanned(userId: string) {
+  await requireAdmin()
+  await db.user.update({ where: { id: userId }, data: { banned: true } })
+}
+
+// app/admin/users/page.tsx
+import * as dal from '@/lib/dal'
+import { UserTable } from './UserTable'
+
+export default async function AdminUsers() {
+  const users = await dal.listAdminUsers()
+  return <UserTable users={users} />
+}
+
+// app/admin/users/actions.ts
+'use server'
+import { revalidatePath } from 'next/cache'
+import { setBanned as ban } from '@/lib/dal'
+
+export async function banUser(userId: string) {
+  if (typeof userId !== 'string' || !userId) throw new Error('Invalid user')
+  await ban(userId) // re-checks the admin role itself
+  revalidatePath('/admin/users')
+}
+--- short
+// proxy.ts
+import { NextResponse, type NextRequest } from 'next/server'
+
+export function proxy(req: NextRequest) {
+  return req.cookies.has('session') ? NextResponse.next() : NextResponse.redirect(new URL('/login', req.url))
+}
+
+export const config = { matcher: ['/dashboard/:path*', '/admin/:path*'] }
+
+// lib/dal.ts
+import 'server-only'
+import { cache } from 'react'
+import { redirect } from 'next/navigation'
+import { db } from '@/lib/db'
+import { getSession } from '@/lib/auth'
+
+export const requireAdmin = cache(async () => {
+  const s = await getSession()
+  if (!s) redirect('/login')
+  if (s.user.role !== 'admin') redirect('/')
+})
+
+export async function listAdminUsers() {
+  await requireAdmin()
+  return db.user.findMany({ select: { id: true, name: true, email: true, role: true, banned: true } })
+}
+
+export async function setBanned(userId: string) {
+  await requireAdmin()
+  await db.user.update({ where: { id: userId }, data: { banned: true } })
+}
+
+// app/admin/users/page.tsx
+import * as dal from '@/lib/dal'
+import { UserTable } from './UserTable'
+
+export default async function AdminUsers() {
+  return <UserTable users={await dal.listAdminUsers()} />
+}
+
+// app/admin/users/actions.ts
+'use server'
+import { revalidatePath } from 'next/cache'
+import { setBanned as ban } from '@/lib/dal'
+
+export async function banUser(userId: string) {
+  if (typeof userId !== 'string' || !userId) throw new Error('Invalid user')
+  await ban(userId)
+  revalidatePath('/admin/users')
+}
+--- notes
+- [Critical] Role is read from a client-editable cookie — `role=admin` can be set in DevTools · any visitor gets admin pages · derive the role from a verified server-side session/DB record, never from a plain cookie.
+- [Critical] `banUser` has no authorization — a Server Action is a public POST endpoint, so anyone (even signed out) can ban any user · account takeover-style abuse and denial of service · call an `requireAdmin()` check inside the action (and validate `userId`).
+- [High] Session "verification" is cookie presence — any value of `session` passes the check · signed-out users can walk in with a fake cookie · verify the signature/session store in the data access layer; the proxy may only do an optimistic redirect.
+- [High] Matcher misses nested routes — `['/admin', '/dashboard']` matches only those exact paths, so `/admin/users` is not protected · admin pages are reachable by anyone · use `/admin/:path*` and `/dashboard/:path*`.
+- [High] Auth lives only in the proxy — middleware-only protection fails on matcher drift and on bypasses such as CVE-2025-29927 (`x-middleware-subrequest`) · one bug exposes everything · re-check in the page, the data layer and every action, and keep Next patched; in Next 16 rename the file to `proxy.ts` (Node runtime).
+- [High] Over-fetching sensitive data — `findMany()` returns `passwordHash`, tokens etc. to `UserTable`, which serializes them to the client · credential leak · `select` only name, email, role and banned status (and id for actions).
+- Tests: forge `role=admin` and a garbage `session` cookie and assert no access; request `/admin/users` signed out and expect redirect to `/login`; call `banUser` as a non-admin and expect rejection; assert the page payload contains no `passwordHash`.
+@@@ Cached Account Summary
+--- code
+// app/account/page.tsx
+import { cacheLife, cacheTag, updateTag } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { db } from '@/lib/db'
+import { getSession } from '@/lib/auth' // verified session; reads cookies outside any cache scope
+import { Banner, RecommendationList } from './components'
+
+// userId is an argument, so it becomes part of the cache key (one entry per user).
+async function getRecommendations(userId: string) {
+  'use cache'
+  cacheLife('hours')
+  cacheTag('recs:' + userId)
+  return db.recommendation.findMany({ where: { userId }, take: 10 })
+}
+
+// plan is an argument too: users on the same plan share one entry, others never collide.
+async function getPlanBanner(plan: string) {
+  'use cache'
+  cacheTag('banner')
+  return db.banner.findFirst({ where: { plan } })
+}
+
+// Called from the preferences form: refreshes this user's recommendations on the next visit.
+export async function savePreferences(formData: FormData) {
+  'use server'
+  const session = await getSession()
+  if (!session) redirect('/login')
+  await db.preference.update({
+    where: { userId: session.userId },
+    data: { topics: formData.getAll('topics').map(String) },
+  })
+  updateTag('recs:' + session.userId)
+}
+
+export default async function AccountPage() {
+  const session = await getSession()
+  if (!session) redirect('/login')
+
+  // Plan comes from the user record in the database, not from a client cookie.
+  const user = await db.user.findUnique({ where: { id: session.userId }, select: { plan: true } })
+  if (!user) redirect('/login')
+
+  const [recs, banner] = await Promise.all([
+    getRecommendations(session.userId),
+    getPlanBanner(user.plan),
+  ])
+  return (
+    <main>
+      <Banner data={banner} />
+      <RecommendationList items={recs} />
+    </main>
+  )
+}
+--- short
+// app/account/page.tsx
+import { cacheLife, cacheTag, updateTag } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { db } from '@/lib/db'
+import { getSession } from '@/lib/auth'
+import { Banner, RecommendationList } from './components'
+
+async function getRecommendations(userId: string) {
+  'use cache'
+  cacheLife('hours')
+  cacheTag('recs:' + userId)
+  return db.recommendation.findMany({ where: { userId }, take: 10 })
+}
+
+async function getPlanBanner(plan: string) {
+  'use cache'
+  cacheTag('banner')
+  return db.banner.findFirst({ where: { plan } })
+}
+
+export async function savePreferences(formData: FormData) {
+  'use server'
+  const s = await getSession()
+  if (!s) redirect('/login')
+  await db.preference.update({ where: { userId: s.userId }, data: { topics: formData.getAll('topics').map(String) } })
+  updateTag('recs:' + s.userId)
+}
+
+export default async function AccountPage() {
+  const s = await getSession()
+  if (!s) redirect('/login')
+  const user = await db.user.findUnique({ where: { id: s.userId }, select: { plan: true } })
+  if (!user) redirect('/login')
+  const [recs, banner] = await Promise.all([getRecommendations(s.userId), getPlanBanner(user.plan)])
+  return (
+    <main>
+      <Banner data={banner} />
+      <RecommendationList items={recs} />
+    </main>
+  )
+}
+--- notes
+- [Critical] `cookies()` inside a `'use cache'` scope — `getRecommendations` reads request data via `getCurrentUserId()` · it can pass the build yet throws at request time on this dynamic page, so the account page fails · read the session outside the cached function and pass `userId` as an argument so it joins the cache key.
+- [Critical] Identity from an unsigned `uid` cookie — anyone can set `uid` to another user's id · users read other people's recommendations, and a cached entry keyed on the wrong value spreads that leak · use the verified session (`getSession()`) for the user id.
+- [High] Null user reaches the query — `where: { userId: null }` may match or leak rows, and a cache entry would be stored for it · redirect to `/login` before querying, for signed-out and unknown users.
+- [High] Plan taken from a client cookie — users can claim any plan, and the requirement says it lives on the user record · wrong or privileged banners · load `plan` from the DB with the verified user id.
+- [Medium] Closure capture of `plan` — values captured from the enclosing scope become part of the cache key, which is easy to get wrong when the key is a client-controlled value · pass it as an explicit argument, validated and from a trusted source.
+- [Medium] No invalidation for preferences — recommendations are cached for hours with no tag · users see stale recommendations after changing preferences · `cacheTag('recs:' + userId)` and `updateTag` in the preferences action; for strictly per-user data consider `'use cache: private'` or no caching.
+- Tests: signed-in as A then B and assert recommendations never cross; request with a forged `uid` cookie and expect login redirect; signed-out request redirects; update preferences and assert fresh recommendations on the next visit; run `next build` and a request to confirm no runtime cookies error.
+@@@ Cached Quote Error Handling
+--- code
+// lib/pricing.ts
+import { cacheLife, cacheTag } from 'next/cache'
+
+type Rates = { available: boolean; base: number; perKg: number }
+
+export type QuoteResult =
+  | { ok: true; price: number; origin: string }
+  | { ok: false; code: 'OUT_OF_REGION' }
+
+// Cached separately so the quote and the delivery estimate share one rates entry.
+// Thrown errors are never cached, so temporary provider failures are retried.
+export async function getRates(region: string): Promise<Rates> {
+  'use cache'
+  cacheLife('minutes')
+  cacheTag('quotes')
+  const res = await fetch('https://rates.example.com/' + encodeURIComponent(region))
+  if (!res.ok) throw new Error('Rates provider failed with ' + res.status)
+  return res.json()
+}
+
+// Arguments must be serializable: origin is a string, not a URL object.
+async function cachedQuote(origin: string, weightKg: number, region: string): Promise<QuoteResult> {
+  'use cache'
+  cacheLife('minutes')
+  cacheTag('quotes')
+  const rates = await getRates(region)
+  // Expected outcome returned as data: error classes do not survive the cache boundary.
+  if (!rates.available) return { ok: false, code: 'OUT_OF_REGION' }
+  return { ok: true, price: Math.round(rates.base + rates.perKg * weightKg), origin }
+}
+
+// Normalize inputs first so the cache key space stays small.
+export function getShippingQuote(origin: string, weightKg: number, region: string) {
+  const weight = Math.ceil(Math.max(weightKg, 0.1) * 2) / 2 // round up to 0.5 kg
+  return cachedQuote(origin, weight, region.trim().toLowerCase())
+}
+
+// app/checkout/ShippingSection.tsx
+import * as pricing from '@/lib/pricing'
+
+export async function ShippingSection({ region, weightKg }: { region: string; weightKg: number }) {
+  const quote = await pricing.getShippingQuote('https://warehouse.example/hcm', weightKg, region)
+  if (!quote.ok) return <p>Sorry, we do not ship to {region}.</p>
+  return <p>Shipping: {quote.price}</p>
+}
+--- short
+// lib/pricing.ts
+import { cacheLife, cacheTag } from 'next/cache'
+
+export type QuoteResult = { ok: true; price: number; origin: string } | { ok: false; code: 'OUT_OF_REGION' }
+
+export async function getRates(region: string): Promise<{ available: boolean; base: number; perKg: number }> {
+  'use cache'
+  cacheLife('minutes')
+  cacheTag('quotes')
+  const res = await fetch('https://rates.example.com/' + encodeURIComponent(region))
+  if (!res.ok) throw new Error('Rates ' + res.status)
+  return res.json()
+}
+
+async function cachedQuote(origin: string, kg: number, region: string): Promise<QuoteResult> {
+  'use cache'
+  cacheLife('minutes')
+  cacheTag('quotes')
+  const r = await getRates(region)
+  return r.available ? { ok: true, price: Math.round(r.base + r.perKg * kg), origin } : { ok: false, code: 'OUT_OF_REGION' }
+}
+
+export const getShippingQuote = (origin: string, kg: number, region: string) =>
+  cachedQuote(origin, Math.ceil(Math.max(kg, 0.1) * 2) / 2, region.trim().toLowerCase())
+
+// app/checkout/ShippingSection.tsx
+import * as pricing from '@/lib/pricing'
+
+export async function ShippingSection({ region, weightKg }: { region: string; weightKg: number }) {
+  const q = await pricing.getShippingQuote('https://warehouse.example/hcm', weightKg, region)
+  return q.ok ? <p>Shipping: {q.price}</p> : <p>Sorry, we do not ship to {region}.</p>
+}
+--- notes
+- [High] Non-serializable `URL` argument — `'use cache'` arguments and results must be serializable, and a `URL` instance (also returned in the result) is not · the cache key/entry fails or is unstable · pass `origin` as a string.
+- [High] Out-of-region error is lost — errors thrown across the cache boundary lose their class and `code`, so `instanceof pricing.QuoteError` is false and the catch rethrows · customers see the error page instead of the friendly message (and the outcome can't be cached) · return a discriminated result such as `{ ok: false, code: 'OUT_OF_REGION' }` for expected cases.
+- [High] Transient failures cached as quotes — `fetch` has no `res.ok` check, so a 429/5xx JSON body is treated as rates and cached for minutes · customers get wrong or missing prices for minutes · throw on non-OK responses so nothing is stored.
+- [Medium] `React.cache` does not dedupe inside cached scopes — it is isolated per cache scope, so `getRates` is not shared with the delivery estimate · duplicate provider calls · make `getRates` its own `'use cache'` function (or fetch outside the cached scope and pass data in).
+- [Medium] Unbounded cache keys — raw `weightKg` and `region` strings (case, whitespace) create endless entries · low hit rate, memory growth · normalize region and round weight before calling the cached function.
+- [Low] Message and money details — interpolating `region` into an error string and fractional prices · odd copy, rounding drift · render region via JSX escaping and round to whole VND.
+- Tests: unsupported region renders the friendly message, not `error.tsx`; mock provider 429 and assert the next request refetches; two calls with `" HCM "` and `"hcm"` and 2.1/2.4 kg hit the same entry; assert rates fetched once when quote and delivery estimate render together.
+@@@ Stale Profile After Save
+--- code
+// lib/data.ts
+import { cacheTag, cacheLife } from 'next/cache'
+import { db } from '@/lib/db'
+
+export async function loadProfile(userId: string) {
+  return db.profile.findUnique({ where: { userId } })
+}
+
+export async function getProfile(userId: string) {
+  'use cache'
+  cacheTag('profile-' + userId)
+  cacheLife('days')
+  return loadProfile(userId)
+}
+
+// app/settings/actions.ts
+'use server'
+import { z } from 'zod'
+import { updateTag } from 'next/cache'
+import { verifySession } from '@/lib/auth'
+import { db } from '@/lib/db'
+
+export type SaveState = { ok: boolean; error?: string } | null
+
+const schema = z.object({ name: z.string().trim().min(1).max(50) })
+
+export async function saveDisplayName(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  const { userId } = await verifySession()
+  const parsed = schema.safeParse({ name: formData.get('name') }) // null fails instead of becoming "null"
+  if (!parsed.success) return { ok: false, error: 'Enter a display name of 1 to 50 characters.' }
+  await db.profile.update({ where: { userId }, data: { displayName: parsed.data.name } })
+  updateTag('profile-' + userId) // this user only; the new name is visible immediately
+  return { ok: true }
+}
+
+// app/settings/NameForm.tsx
+'use client'
+import { useActionState } from 'react'
+import * as actions from './actions'
+
+export function NameForm({ initialName }: { initialName: string }) {
+  const [state, action, pending] = useActionState(actions.saveDisplayName, null)
+  return (
+    <form action={action}>
+      <label htmlFor="name">Display name</label>
+      <input id="name" name="name" defaultValue={initialName} maxLength={50} required />
+      <button disabled={pending}>{pending ? 'Saving…' : 'Save'}</button>
+      {state?.ok === false && <p role="alert">{state.error}</p>}
+    </form>
+  )
+}
+
+// app/settings/page.tsx
+import { verifySession } from '@/lib/auth'
+import * as data from '@/lib/data'
+import * as ui from './NameForm'
+
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ fresh?: string }>
+}) {
+  const { userId } = await verifySession()
+  // ?fresh=1 bypasses the cache for the signed-in user's own profile; it never invalidates anything.
+  const fresh = (await searchParams).fresh === '1'
+  const profile = fresh ? await data.loadProfile(userId) : await data.getProfile(userId)
+  return <ui.NameForm initialName={profile?.displayName ?? ''} />
+}
+--- short
+// lib/data.ts
+import { cacheTag, cacheLife } from 'next/cache'
+import { db } from '@/lib/db'
+
+export const loadProfile = (userId: string) => db.profile.findUnique({ where: { userId } })
+
+export async function getProfile(userId: string) {
+  'use cache'
+  cacheTag('profile-' + userId)
+  cacheLife('days')
+  return loadProfile(userId)
+}
+
+// app/settings/actions.ts
+'use server'
+import { z } from 'zod'
+import { updateTag } from 'next/cache'
+import { verifySession } from '@/lib/auth'
+import { db } from '@/lib/db'
+
+export type SaveState = { ok: boolean; error?: string } | null
+
+export async function saveDisplayName(_p: SaveState, fd: FormData): Promise<SaveState> {
+  const { userId } = await verifySession()
+  const r = z.string().trim().min(1).max(50).safeParse(fd.get('name'))
+  if (!r.success) return { ok: false, error: 'Enter a name of 1 to 50 characters.' }
+  await db.profile.update({ where: { userId }, data: { displayName: r.data } })
+  updateTag('profile-' + userId)
+  return { ok: true }
+}
+
+// app/settings/NameForm.tsx
+'use client'
+import { useActionState } from 'react'
+import * as actions from './actions'
+
+export function NameForm({ initialName }: { initialName: string }) {
+  const [s, action, pending] = useActionState(actions.saveDisplayName, null)
+  return (
+    <form action={action}>
+      <label>Display name <input name="name" defaultValue={initialName} maxLength={50} required /></label>
+      <button disabled={pending}>{pending ? 'Saving…' : 'Save'}</button>
+      {s?.ok === false && <p role="alert">{s.error}</p>}
+    </form>
+  )
+}
+
+// app/settings/page.tsx
+import { verifySession } from '@/lib/auth'
+import * as data from '@/lib/data'
+import * as ui from './NameForm'
+
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ fresh?: string }> }) {
+  const { userId } = await verifySession()
+  const fresh = (await searchParams).fresh === '1'
+  const profile = await (fresh ? data.loadProfile(userId) : data.getProfile(userId))
+  return <ui.NameForm initialName={profile?.displayName ?? ''} />
+}
+--- notes
+- [High] Wrong tag invalidated — the action calls `revalidateTag('profile')` but the cache is tagged `profile-<userId>`, so nothing matches · the user keeps seeing the old name for up to a day · invalidate the exact per-user tag, which also keeps other users' cached profiles untouched.
+- [High] Not read-your-own-writes — single-argument `revalidateTag` is deprecated in Next 16 and `revalidateTag(tag, profile)` is stale-while-revalidate, so the old value can still be served right after saving · the user thinks the save failed · use `updateTag('profile-' + userId)` inside the Server Action.
+- [High] `revalidateTag` during render — the page calls it when `fresh` is set, which throws in a Server Component · `/settings?fresh=1` returns an error page · do not invalidate in render: read uncached data (`loadProfile`) for that request, or use a Server Action/route handler.
+- [Medium] Cache-busting GET — letting a link purge caches is an abuse vector and a performance risk · anyone can send the link repeatedly · bypassing the cache for the signed-in user's own read is safe and scoped.
+- [Medium] Weak validation — `String(formData.get('name'))` turns `null` into `"null"`, and there is no 1-50 length check after trimming · invalid or junk names are stored · validate with `zod` and return a field error.
+- [Low] Form UX — no `<label>` and no pending state · inaccessible field, double submits · add a label and disable the button while pending.
+- Tests: save a new name and assert the page shows it immediately; user A saving does not refetch user B's cached profile; `?fresh=1` renders without error and returns DB data; empty, whitespace-only, 51-char and missing names are rejected.

@@ -1,5 +1,6 @@
 ﻿import {createEditor} from './editor.js'
-import {createElement,CodeXml,ArrowRight,ArrowLeft,ChevronRight,Check,BookOpen,History,RotateCcw,Search,Send,Layers,ChartNoAxesColumn,Target,Copy,SkipForward,Lightbulb,ListChecks,MessageSquareQuote,Bot,FileCode,Bug} from 'lucide'
+import {renderQuiz} from './quiz.js'
+import {createElement,CodeXml,ArrowRight,ArrowLeft,ChevronRight,Check,BookOpen,History,RotateCcw,Search,Send,Layers,ChartNoAxesColumn,Target,Copy,SkipForward,Lightbulb,ListChecks,MessageSquareQuote,Bot,FileCode,Bug,Eye,EyeOff} from 'lucide'
 const icon=i=>createElement(i).outerHTML.replace('<svg','<svg aria-hidden="true"')
 const english={
   "Tất cả": "All",
@@ -75,7 +76,7 @@ function tier(score){
  return `<span class="tier tier-${level}" title="${range}/100">${tr('Mức','Tier')} ${level}%</span>`
 }
 const badge=x=>'<span class="badge '+x.level+'">'+x.level+'</span>'
-const header=()=>'<a class="skip" href="#main" onclick="event.preventDefault();document.getElementById(\'main\')?.focus()">'+t("Bỏ qua đến nội dung chính")+'</a><header><nav><a href="#" class="brand"><i>'+icon(CodeXml)+'</i>ReviewLab</a><span class="divider" aria-hidden="true">/</span> Frontend <small><b></b> Local</small><button id="language" lang="'+(lang==='vi'?'en':'vi')+'">'+(lang==='vi'?'English':'Tiếng Việt')+'</button></nav></header>'
+const header=()=>'<a class="skip" href="#main" onclick="event.preventDefault();document.getElementById(\'main\')?.focus()">'+t("Bỏ qua đến nội dung chính")+'</a><header><nav><a href="#" class="brand"><i>'+icon(CodeXml)+'</i>ReviewLab</a><span class="divider" aria-hidden="true">/</span> Frontend <a href="#quiz" class="navlink"'+(/^#quiz/.test(location.hash)?' aria-current="page"':'')+'>'+tr('Trắc nghiệm','Quiz')+'</a><small><b></b> Local</small><button id="language" lang="'+(lang==='vi'?'en':'vi')+'">'+(lang==='vi'?'English':'Tiếng Việt')+'</button></nav></header>'
 // Re-rendering replaces the DOM; put focus back on the equivalent control so keyboard users keep their place.
 const focusKey=el=>!el||el===document.body?null:el.id?'#'+el.id:el.dataset.tag?`[data-tag="${el.dataset.tag}"]`:el.dataset.level?`[data-level="${el.dataset.level}"]`:null
 function keepFocus(fn,fallback){const k=focusKey(document.activeElement);fn();(k&&root.querySelector(k)||fallback&&root.querySelector(fallback))?.focus({preventScroll:true})}
@@ -108,8 +109,10 @@ function dashboard(){
  const clear=root.querySelector('#clear-tags');if(clear)clear.onclick=()=>{picked.clear();saveTags();keepFocus(dashboard,'.chips-row button')}
  rows()
 }
+// Same predicate as the dashboard list, so "next" follows the active filters.
+const inFilter=x=>(!filter||x.level===levels[filter])&&tagMatch(x)&&[num(x.id),x.title,x.lang,x.topic,...x.tags].join(' ').toLowerCase().includes(query.trim().toLowerCase())
 function rows(){
- const shown=list.filter(x=>(!filter||x.level===levels[filter])&&tagMatch(x)&&[num(x.id),x.title,x.lang,x.topic,...x.tags].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+ const shown=list.filter(inFilter)
  const box=root.querySelector('#rows')
  root.querySelector('#count').textContent=tr(`Hiển thị ${shown.length} / ${list.length} bài`,`Showing ${shown.length} of ${list.length} exercises`)
  box.innerHTML=shown.map(x=>{
@@ -129,11 +132,19 @@ function editor(x){
  <section class="panel"><div class="bar"><b>${icon(CodeXml)} exercise-${num(id)}.tsx</b><button id="reset">${icon(RotateCcw)} ${t("Khôi phục")}</button></div><div id="code"></div>
  <p id="editor-hint" class="editor-hint">${t("Tab: nhận gợi ý / thụt lề · Ctrl+Space: mở gợi ý · Esc rồi Tab: rời khỏi editor")}</p>
  <label for="notes" class="notes-label">${t("Ghi chú review (tiếng Anh)")}</label><textarea id="notes" placeholder="[High] Issue — root cause · production impact · suggested fix…"></textarea>
- <div class="bar"><span id="status" role="status"></span><div class="actions"><button id="advance"></button><button class="btn" id="submit">${icon(Send)} ${t("Nộp bài")}</button></div></div></section></div></section>`
+ <div class="bar"><span id="status" role="status"></span><div class="actions">${x.hasRef?'<button id="reveal"></button>':''}<button id="advance"></button><button class="btn" id="submit">${icon(Send)} ${t("Nộp bài")}</button></div></div></section></div></section>`
  const notes=root.querySelector('textarea');notes.value=d.notes||''
  const status=root.querySelector('#status'),submit=root.querySelector('#submit')
- const advance=root.querySelector('#advance')
- const next=list[id]
+ const advance=root.querySelector('#advance'),reveal=root.querySelector('#reveal')
+ // Reference answer on demand, no submission needed; useful for studying.
+ const revealLabel=()=>{if(!reveal)return;const on=revealed.has(id);reveal.innerHTML=icon(on?EyeOff:Eye)+' '+(on?tr('Ẩn đáp án','Hide answer'):tr('Xem đáp án','Show answer'));reveal.setAttribute('aria-pressed',on)}
+ if(reveal)reveal.onclick=async()=>{
+  if(revealed.has(id))revealed.delete(id)
+  else{try{await loadReferences();revealed.add(id)}catch{status.textContent=tr('Không tải được đáp án.','Could not load the answer.');return}}
+  revealLabel();results(id,revealed.has(id))
+ }
+ revealLabel()
+ const next=list.slice(id).find(inFilter)
  advance.onclick=()=>{
   if(!doneLesson(id))save(id,{skipped:true})
   location.hash=next?link(next):'#'
@@ -191,6 +202,12 @@ const meter=scores=>'<div class="rubric">'+criteria.map((c,i)=>{const pct=Math.r
  return `<div class="crit"><span>${t(c)}</span><div class="meter ${tone(pct)}"><i style="width:${pct}%"></i></div><b>${scores[i]}<small>/${limits[i]}</small></b></div>`}).join('')+'</div>'
 const chips=scores=>'<div class="chips">'+criteria.map((c,i)=>`<span class="${tone(scores[i]/limits[i]*100)}">${t(c)} <b>${scores[i]}/${limits[i]}</b></span>`).join('')+'</div>'
 const section=(ic,title,body,cls='')=>`<section class="rs ${cls}"><h3>${icon(ic)} ${title}</h3>${body}</section>`
+// Code (normal + short when available) and review notes: shared by graded attempts and the reference-answer panel.
+const codeSection=(g,title)=>section(FileCode,title,`<div class="codeblock"><div class="code-tools">${g.solutionShort?`<div class="seg" role="group" aria-label="${tr('Phiên bản code','Code version')}"><button type="button" data-v="full" aria-pressed="true">${tr('Bình thường','Normal')}</button><button type="button" data-v="short" aria-pressed="false">${tr('Rút gọn','Short')}</button></div>`:''}<button class="copy" type="button">${icon(Copy)} ${tr('Sao chép','Copy')}</button></div><pre class="example"></pre></div>`)
+const notesSection=g=>g.interview?section(MessageSquareQuote,tr('Ghi chú review mẫu','Sample review notes'),`<blockquote class="md">${md(g.interview)}</blockquote>`):''
+// Reference answers load on demand (/references) so they are not in the page until asked for.
+let refData,refPending,revealed=new Set()
+const loadReferences=()=>refData?Promise.resolve(refData):refPending??=fetch('/references').then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>refData=d).finally(()=>refPending=null)
 function attempt(g){
  const issues=(g.issues||[]).map(x=>{const total=x.scores.reduce((a,b)=>a+b,0)
   return `<div class="issue-card"><div class="issue-head"><span class="score-chip ${tone(total)}">${total}</span><strong>${inline(pick(x.title))}</strong></div>${chips(x.scores)}
@@ -204,9 +221,20 @@ function attempt(g){
   ${section(MessageSquareQuote,tr('Nhận xét tổng quan','Overall feedback'),`<div class="md">${md(pick(g.feedback))}</div>`,'fb')}
   ${issues?section(Bug,tr('Điểm từng vấn đề','Issue scores'),`<p class="note">${tr('Các vấn đề có trọng số bằng nhau. Điểm từng tiêu chí được tính trung bình rồi làm tròn.','Issues have equal weight. Each category is averaged and rounded.')}</p>${issues}`):''}
   ${g.plan?section(ListChecks,tr('Cách đạt 100 điểm','How to reach 100'),`<div class="md plan">${md(pick(g.plan))}</div>`):''}
-  ${section(FileCode,g.plan?tr('Code đề xuất','Recommended code'):t('Lời giải gợi ý'),`<div class="codeblock"><button class="copy" type="button">${icon(Copy)} ${tr('Sao chép','Copy')}</button><pre class="example"></pre></div>`)}
-  ${g.interview?section(MessageSquareQuote,tr('Ghi chú review mẫu','Sample review notes'),`<blockquote class="md">${md(g.interview)}</blockquote>`):''}
+  ${codeSection(g,g.plan?tr('Code đề xuất','Recommended code'):t('Lời giải gợi ý'))}
+  ${notesSection(g)}
   <details class="submitted"><summary>${t("Bản đã nộp")}</summary><pre></pre></details></div>`
+}
+// Normal/short toggle and copy button; copy always follows the version on screen.
+function wireCode(el,g,box){
+ let shown=g.solution
+ const code=el.querySelector('.example'),copy=el.querySelector('.copy')
+ const showVersion=v=>{shown=v==='short'?g.solutionShort:g.solution;code.textContent=shown;el.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v))}
+ el.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>showVersion(b.dataset.v))
+ showVersion('full')
+ copy.onclick=async()=>{let ok=true;try{await navigator.clipboard.writeText(shown)}catch{ok=false}
+  const msg=ok?tr('Đã chép','Copied'):tr('Không chép được','Copy failed');copy.lastChild.textContent=' '+msg;box.querySelector('#copy-status').textContent=ok?tr('Đã chép code đề xuất','Recommended code copied'):tr('Không chép được. Hãy chọn và chép thủ công.','Copy failed. Select the code and copy it manually.')
+  setTimeout(()=>copy.lastChild.textContent=' '+tr('Sao chép','Copy'),1500)}
 }
 function results(id,show){
  const box=root.querySelector('#results'),history=get(id).history
@@ -214,14 +242,17 @@ function results(id,show){
  history.forEach((g,i)=>{
   const el=document.createElement('details');el.className='attempt';el.open=!i
   el.innerHTML=attempt(g)
-  el.querySelector('.example').textContent=g.solution
   el.querySelector('.submitted pre').textContent=g.code+(g.notes?.trim()?'\n\n'+g.notes:'')
-  const copy=el.querySelector('.copy')
-  copy.onclick=async()=>{let ok=true;try{await navigator.clipboard.writeText(g.solution)}catch{ok=false}
-   const msg=ok?tr('Đã chép','Copied'):tr('Không chép được','Copy failed');copy.lastChild.textContent=' '+msg;box.querySelector('#copy-status').textContent=ok?tr('Đã chép code đề xuất','Recommended code copied'):tr('Không chép được. Hãy chọn và chép thủ công.','Copy failed. Select the code and copy it manually.')
-   setTimeout(()=>copy.lastChild.textContent=' '+tr('Sao chép','Copy'),1500)}
+  wireCode(el,g,box)
   box.append(el)
  })
+
+ if(revealed.has(id)&&refData?.[id]){
+  const el=document.createElement('details');el.className='attempt reference';el.open=true
+  const r=refData[id]
+  el.innerHTML='<summary><strong>'+tr('Đáp án tham khảo','Reference answer')+'</strong></summary><div class="attempt-body">'+codeSection(r,tr('Code đáp án','Answer code'))+notesSection(r)+'</div>'
+  wireCode(el,r,box);box.querySelector('h2').after(el)
+ }
  if(show)box.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
 }
 root.addEventListener('click',e=>{
@@ -239,6 +270,7 @@ function render(){
  document.documentElement.lang=lang
  list.forEach(x=>{x.title=lang==='en'?x.titleEn:x.titleVi})
  view?.destroy();view=null
+ if(/^#quiz(-|$)/.test(location.hash)){renderQuiz({root,hash:location.hash,header,tr,icon,esc,inline,lang});window.scrollTo(0,0);return}
  const x=list.find(x=>link(x)===location.hash)
  document.title=x?num(x.id)+' · '+x.title+' · ReviewLab':'ReviewLab · Frontend'
  x?editor(x):dashboard();window.scrollTo(0,0)

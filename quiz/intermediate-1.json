@@ -1,0 +1,668 @@
+{
+ "id": "intermediate-1",
+ "level": "intermediate",
+ "number": 1,
+ "questions": [
+  {
+   "type": "single",
+   "topic": "javascript",
+   "q": {
+    "vi": "Bạn gọi 5 API song song và cần kết quả của cả 5, kể cả khi một vài request thất bại. Nên dùng phương thức nào?",
+    "en": "You fire 5 API calls in parallel and need the outcome of all of them, even if some fail. Which method fits best?"
+   },
+   "options": [
+    {
+     "vi": "`Promise.all`",
+     "en": "`Promise.all`"
+    },
+    {
+     "vi": "`Promise.allSettled`",
+     "en": "`Promise.allSettled`"
+    },
+    {
+     "vi": "`Promise.race`",
+     "en": "`Promise.race`"
+    },
+    {
+     "vi": "`Promise.any`",
+     "en": "`Promise.any`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "`Promise.allSettled` luôn đợi mọi promise xong và trả về mảng `{status, value|reason}` cho từng cái. `Promise.all` bị reject ngay khi có một lỗi, `Promise.race` chỉ lấy promise xong đầu tiên, `Promise.any` lấy promise thành công đầu tiên.",
+    "en": "`Promise.allSettled` always waits for every promise and returns a `{status, value|reason}` entry for each. `Promise.all` rejects as soon as one fails, `Promise.race` takes the first to settle, and `Promise.any` takes the first fulfilled one."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "react",
+   "q": {
+    "vi": "Bộ đếm chỉ tăng từ 0 lên 1 rồi đứng yên. Nguyên nhân và cách sửa đúng là gì?",
+    "en": "The counter goes from 0 to 1 and then stops. What is the cause and the correct fix?"
+   },
+   "code": "function Counter() {\n  const [count, setCount] = useState(0)\n\n  useEffect(() => {\n    const id = setInterval(() => setCount(count + 1), 1000)\n    return () => clearInterval(id)\n  }, [])\n\n  return <p>{count}</p>\n}",
+   "options": [
+    {
+     "vi": "`setInterval` không chạy được trong `useEffect`, phải đặt ngoài component",
+     "en": "`setInterval` cannot run inside `useEffect`; it must live outside the component"
+    },
+    {
+     "vi": "Hàm cleanup `clearInterval` làm dừng bộ đếm nên cần xóa nó đi",
+     "en": "The `clearInterval` cleanup stops the timer, so it should be removed"
+    },
+    {
+     "vi": "`useState` không cho phép gọi `setCount` bên trong callback bất đồng bộ",
+     "en": "`useState` does not allow calling `setCount` inside an asynchronous callback"
+    },
+    {
+     "vi": "Callback bị \"đóng băng\" với `count = 0` (stale closure) do mảng phụ thuộc rỗng, nên luôn đặt thành 1; hãy dùng `setCount(c => c + 1)`",
+     "en": "The callback is frozen with `count = 0` (stale closure) because of the empty dependency array, so it always sets 1; use `setCount(c => c + 1)`"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "Effect chỉ chạy một lần nên closure luôn thấy `count = 0` và lặp lại `setCount(1)`. Dạng cập nhật hàm `c => c + 1` luôn nhận giá trị mới nhất mà không cần phụ thuộc vào `count`. Thêm `count` vào deps cũng chạy được nhưng tạo lại interval mỗi giây.",
+    "en": "The effect runs once, so its closure always sees `count = 0` and keeps calling `setCount(1)`. The functional form `c => c + 1` always receives the latest value without depending on `count`. Adding `count` to the deps also works but recreates the interval every second."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "typescript",
+   "q": {
+    "vi": "Điều nào sau đây làm được với `interface` nhưng KHÔNG làm được với `type` alias?",
+    "en": "Which of the following can you do with an `interface` but NOT with a `type` alias?"
+   },
+   "options": [
+    {
+     "vi": "Declaration merging: khai báo `interface` cùng tên nhiều lần và TypeScript gộp thành một",
+     "en": "Declaration merging: declare the same `interface` name several times and TypeScript merges them"
+    },
+    {
+     "vi": "Biểu diễn một union như `A | B`",
+     "en": "Represent a union such as `A | B`"
+    },
+    {
+     "vi": "Tạo mapped type như `{ [K in Keys]: string }`",
+     "en": "Create a mapped type such as `{ [K in Keys]: string }`"
+    },
+    {
+     "vi": "Mô tả kiểu của một hàm nhận tham số",
+     "en": "Describe the type of a function that takes parameters"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Chỉ `interface` hỗ trợ declaration merging, hữu ích khi mở rộng kiểu toàn cục hay của thư viện (ví dụ bổ sung vào `Window`). Union, mapped type phải dùng `type`, còn kiểu hàm thì cả hai đều mô tả được.",
+    "en": "Only `interface` supports declaration merging, which is handy for augmenting global or library types (for example adding to `Window`). Unions and mapped types require `type`, and function types can be described by both."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "html",
+   "q": {
+    "vi": "Script có thuộc tính `defer` tải song song với việc phân tích HTML và chạy theo đúng thứ tự xuất hiện sau khi HTML được parse xong, trước sự kiện `DOMContentLoaded`.",
+    "en": "A script with the `defer` attribute downloads in parallel with HTML parsing and runs in document order after parsing finishes, before the `DOMContentLoaded` event."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Đúng: `defer` không chặn parser, vẫn giữ thứ tự giữa các script defer và thực thi trước `DOMContentLoaded`. Ngược lại `async` chạy ngay khi tải xong, không đảm bảo thứ tự và có thể chạy trước khi HTML parse xong.",
+    "en": "True: `defer` does not block the parser, keeps the order between deferred scripts and executes before `DOMContentLoaded`. In contrast, `async` runs as soon as it has downloaded, with no ordering guarantee, possibly before parsing is complete."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "css",
+   "q": {
+    "vi": "Chữ trong thẻ `<p>` hiển thị màu nào?",
+    "en": "What colour is the text inside the `<p>`?"
+   },
+   "code": "<style>\n  #a .b { color: red; }\n  .b.c.d { color: blue; }\n  div p { color: green; }\n</style>\n\n<div id=\"a\">\n  <p class=\"b c d\">Text</p>\n</div>",
+   "options": [
+    {
+     "vi": "Xanh dương (blue)",
+     "en": "Blue"
+    },
+    {
+     "vi": "Đỏ (red)",
+     "en": "Red"
+    },
+    {
+     "vi": "Xanh lá (green)",
+     "en": "Green"
+    },
+    {
+     "vi": "Đen (màu mặc định)",
+     "en": "Black (the default colour)"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Độ ưu tiên tính theo (id, class, thẻ): `#a .b` là (1,1,0), `.b.c.d` là (0,3,0), `div p` là (0,0,2). Một id luôn thắng bất kỳ số lượng class nào, nên quy tắc đầu tiên thắng và chữ màu đỏ, bất kể thứ tự khai báo.",
+    "en": "Specificity is counted as (id, class, element): `#a .b` is (1,1,0), `.b.c.d` is (0,3,0) and `div p` is (0,0,2). A single id outranks any number of classes, so the first rule wins and the text is red regardless of declaration order."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "css",
+   "q": {
+    "vi": "Những khai báo nào tạo ra một stacking context mới? Chọn tất cả đáp án đúng (Select all that apply).",
+    "en": "Which declarations create a new stacking context? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "`opacity: 0.9`",
+     "en": "`opacity: 0.9`"
+    },
+    {
+     "vi": "`position: relative` mà không đặt `z-index`",
+     "en": "`position: relative` without any `z-index`"
+    },
+    {
+     "vi": "`transform: translateX(0)`",
+     "en": "`transform: translateX(0)`"
+    },
+    {
+     "vi": "`position: fixed`",
+     "en": "`position: fixed`"
+    },
+    {
+     "vi": "`display: block`",
+     "en": "`display: block`"
+    }
+   ],
+   "answer": [
+    0,
+    2,
+    3
+   ],
+   "explain": {
+    "vi": "`opacity` nhỏ hơn 1, mọi `transform` khác `none` và `position: fixed` đều luôn tạo stacking context mới, nên `z-index` của con bị \"nhốt\" bên trong. `position: relative` với `z-index: auto` và `display: block` thì không.",
+    "en": "`opacity` below 1, any `transform` other than `none`, and `position: fixed` always create a new stacking context, trapping the children's `z-index` inside it. `position: relative` with `z-index: auto` and `display: block` do not."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "state-management",
+   "q": {
+    "vi": "Nhiều component cần dữ liệu từ server, bạn muốn cache, gộp request trùng và tự refetch nền khi người dùng quay lại tab. Công cụ nào phù hợp nhất?",
+    "en": "Many components need server data and you want caching, request deduplication and background refetch when the user returns to the tab. Which tool fits best?"
+   },
+   "options": [
+    {
+     "vi": "Reducer Redux tự viết kèm các cờ `loading` và `error` thủ công",
+     "en": "A hand-written Redux reducer with manual `loading` and `error` flags"
+    },
+    {
+     "vi": "Lưu response vào `localStorage` rồi tự kiểm tra thời hạn",
+     "en": "Store responses in `localStorage` and check expiry yourself"
+    },
+    {
+     "vi": "TanStack Query (hoặc SWR)",
+     "en": "TanStack Query (or SWR)"
+    },
+    {
+     "vi": "Context API chứa một `useState` cho mỗi danh sách dữ liệu",
+     "en": "Context API holding one `useState` per data list"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Dữ liệu server là \"server state\": có thể cũ, cần cache, dedupe, retry và invalidate. TanStack Query hay SWR giải quyết sẵn những việc đó. Redux thủ công, localStorage hay Context đều buộc bạn tự viết lại toàn bộ logic này.",
+    "en": "Server data is \"server state\": it can go stale and needs caching, deduplication, retries and invalidation. TanStack Query or SWR solve these out of the box, while hand-rolled Redux, localStorage or Context make you rebuild all that logic yourself."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "nextjs",
+   "q": {
+    "vi": "Khi build, Next.js 16 báo lỗi ở trang này. Cách sửa đúng là gì?",
+    "en": "The Next.js 16 build fails on this page. What is the correct fix?"
+   },
+   "code": "// app/blog/[slug]/page.tsx\nexport default function Page({ params }: { params: { slug: string } }) {\n  return <h1>{params.slug}</h1>\n}",
+   "options": [
+    {
+     "vi": "Từ Next.js 15/16 `params` là Promise: làm component `async`, khai báo kiểu `Promise<{ slug: string }>` và `await params`",
+     "en": "Since Next.js 15/16 `params` is a Promise: make the component `async`, type it as `Promise<{ slug: string }>` and `await params`"
+    },
+    {
+     "vi": "Đổi tên thư mục `[slug]` thành `{slug}` cho đúng cú pháp route động",
+     "en": "Rename the folder `[slug]` to `{slug}` to match dynamic route syntax"
+    },
+    {
+     "vi": "`params` chỉ truy cập được trong Client Component có `'use client'`",
+     "en": "`params` can only be accessed in a Client Component marked `'use client'`"
+    },
+    {
+     "vi": "Lấy slug từ `window.location` vì Server Component không có `params`",
+     "en": "Read the slug from `window.location` because Server Components have no `params`"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Các API request-time của App Router (`params`, `searchParams`, `cookies()`, `headers()`) đã trở thành bất đồng bộ; bản 16 bỏ hẳn truy cập đồng bộ. Phải `await params` trong component `async`. Cú pháp thư mục `[slug]` vẫn đúng và Server Component có `params`.",
+    "en": "The App Router request-time APIs (`params`, `searchParams`, `cookies()`, `headers()`) became asynchronous, and version 16 removes synchronous access entirely. You must `await params` in an `async` component. The `[slug]` folder syntax is correct and Server Components do receive `params`."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "javascript",
+   "q": {
+    "vi": "Thứ tự in ra trong console là gì?",
+    "en": "In what order does the console print?"
+   },
+   "code": "console.log('A')\n\nsetTimeout(() => console.log('B'), 0)\n\nPromise.resolve().then(() => console.log('C'))\nqueueMicrotask(() => console.log('D'))\n\nconsole.log('E')",
+   "options": [
+    {
+     "vi": "A, E, B, C, D",
+     "en": "A, E, B, C, D"
+    },
+    {
+     "vi": "A, B, C, D, E",
+     "en": "A, B, C, D, E"
+    },
+    {
+     "vi": "A, E, C, D, B",
+     "en": "A, E, C, D, B"
+    },
+    {
+     "vi": "A, E, D, C, B",
+     "en": "A, E, D, C, B"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Code đồng bộ chạy trước (A, E). Sau đó event loop xử lý toàn bộ hàng đợi microtask theo thứ tự đăng ký (C rồi D) trước khi lấy macrotask tiếp theo là `setTimeout` (B). Vì vậy thứ tự là A, E, C, D, B.",
+    "en": "Synchronous code runs first (A, E). Then the event loop drains the whole microtask queue in registration order (C then D) before taking the next macrotask, the `setTimeout` callback (B). The order is therefore A, E, C, D, B."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "build-tools",
+   "q": {
+    "vi": "Vì sao dev server của Vite thường khởi động nhanh hơn cách bundle toàn bộ ứng dụng trước khi chạy như webpack truyền thống?",
+    "en": "Why does the Vite dev server usually start faster than the traditional approach of bundling the whole app before serving, as classic webpack does?"
+   },
+   "options": [
+    {
+     "vi": "Phục vụ mã nguồn dưới dạng native ES modules, chỉ biến đổi file trình duyệt yêu cầu và tiền đóng gói dependency một lần",
+     "en": "It serves source as native ES modules, transforms only the files the browser requests and pre-bundles dependencies once"
+    },
+    {
+     "vi": "Vite nén cả ứng dụng thành một file duy nhất nên chỉ cần một request",
+     "en": "Vite compresses the entire app into a single file so only one request is needed"
+    },
+    {
+     "vi": "Vite luôn chạy bản production build trong bộ nhớ rồi mới phục vụ",
+     "en": "Vite always runs the production build in memory before serving"
+    },
+    {
+     "vi": "Vite lưu toàn bộ ứng dụng trên CDN nên không cần máy cục bộ xử lý",
+     "en": "Vite stores the whole app on a CDN so the local machine does no processing"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Ở chế độ dev, Vite không gộp toàn bộ app: trình duyệt tự nạp các ES module qua import, Vite chỉ biến đổi từng file theo yêu cầu, còn thư viện bên thứ ba được tiền đóng gói một lần. Bản production mới thực sự bundle.",
+    "en": "In dev mode Vite does not bundle the whole app: the browser loads ES modules through native imports, Vite transforms each file on demand, and third-party packages are pre-bundled once. Only the production build actually bundles."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "nextjs",
+   "q": {
+    "vi": "Trong Next.js 16, `cookies()` và `headers()` từ `next/headers` trả về Promise nên bạn phải `await` chúng.",
+    "en": "In Next.js 16, `cookies()` and `headers()` from `next/headers` return Promises, so you must `await` them."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Đúng. Từ Next.js 15 chúng trở thành bất đồng bộ (có lớp tương thích tạm thời), và Next.js 16 gỡ truy cập đồng bộ. Lý do là cho phép framework render sớm phần tĩnh và chỉ chờ dữ liệu request khi thật sự cần.",
+    "en": "True. They became async in Next.js 15 (with a temporary compatibility layer) and Next.js 16 removes synchronous access. The reason is to let the framework render static parts early and only wait for request data when it is truly needed."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "micro-frontend",
+   "q": {
+    "vi": "Những cách nào là cách tích hợp micro-frontend phổ biến? Chọn tất cả đáp án đúng (Select all that apply).",
+    "en": "Which of these are common ways to integrate micro-frontends? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "Module Federation tải remote lúc runtime",
+     "en": "Module Federation loading remotes at runtime"
+    },
+    {
+     "vi": "`<iframe>` cô lập từng phần ứng dụng",
+     "en": "`<iframe>` to isolate each application part"
+    },
+    {
+     "vi": "Web Components (custom elements) làm ranh giới giữa các team",
+     "en": "Web Components (custom elements) as the boundary between teams"
+    },
+    {
+     "vi": "Import trực tiếp file nguồn của team khác bằng đường dẫn tương đối giữa các repo",
+     "en": "Importing another team's source files directly through relative paths across repos"
+    },
+    {
+     "vi": "Sao chép thủ công code của các team vào một repo trước mỗi lần release",
+     "en": "Manually copying every team's code into one repo before each release"
+    }
+   ],
+   "answer": [
+    0,
+    1,
+    2
+   ],
+   "explain": {
+    "vi": "Module Federation, iframe và Web Components đều tạo ranh giới rõ ràng để team deploy độc lập. Import chéo repo bằng đường dẫn tương đối hoặc copy thủ công làm mất tính độc lập, gây ghép nối chặt và khó phát hành riêng.",
+    "en": "Module Federation, iframes and Web Components all create clear boundaries so teams can deploy independently. Cross-repo relative imports or manual copying destroy that independence, creating tight coupling and making separate releases hard."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "performance",
+   "q": {
+    "vi": "Ảnh hero gây dịch chuyển bố cục (CLS) khi tải xong. Cách sửa hiệu quả nhất là gì?",
+    "en": "A hero image causes a layout shift (CLS) once it finishes loading. What is the most effective fix?"
+   },
+   "options": [
+    {
+     "vi": "Thêm `loading=\"lazy\"` cho ảnh",
+     "en": "Add `loading=\"lazy\"` to the image"
+    },
+    {
+     "vi": "Nén ảnh sang định dạng WebP",
+     "en": "Compress the image to WebP"
+    },
+    {
+     "vi": "Chuyển ảnh sang phục vụ qua CDN",
+     "en": "Serve the image through a CDN"
+    },
+    {
+     "vi": "Khai báo `width` và `height` (hoặc `aspect-ratio`) để trình duyệt giữ chỗ trước khi ảnh tải",
+     "en": "Declare `width` and `height` (or `aspect-ratio`) so the browser reserves space before the image loads"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "CLS xảy ra vì trình duyệt không biết kích thước ảnh nên bố cục bị đẩy khi ảnh xuất hiện. Khai báo kích thước hoặc `aspect-ratio` giữ sẵn chỗ. WebP và CDN giúp tải nhanh hơn (LCP) nhưng không giữ chỗ, còn lazy-load cho ảnh đầu trang còn làm LCP tệ đi.",
+    "en": "CLS happens because the browser does not know the image size, so content is pushed when it appears. Declaring dimensions or `aspect-ratio` reserves the space. WebP and a CDN speed up loading (LCP) but reserve nothing, and lazy-loading an above-the-fold image even hurts LCP."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "react",
+   "q": {
+    "vi": "Sau khi bấm nút đúng một lần, nút hiển thị số mấy?",
+    "en": "After the button is clicked exactly once, what number does it show?"
+   },
+   "code": "function App() {\n  const [n, setN] = useState(0)\n\n  function handle() {\n    setN(n + 1)\n    setN(n + 1)\n    setN(n + 1)\n  }\n\n  return <button onClick={handle}>{n}</button>\n}",
+   "options": [
+    {
+     "vi": "1",
+     "en": "1"
+    },
+    {
+     "vi": "0",
+     "en": "0"
+    },
+    {
+     "vi": "3",
+     "en": "3"
+    },
+    {
+     "vi": "2",
+     "en": "2"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Trong một lần render, `n` là hằng số bằng 0 (snapshot). Cả ba lệnh đều là `setN(0 + 1)` nên kết quả sau batching là 1. Muốn tăng 3 lần phải dùng dạng hàm `setN(prev => prev + 1)`.",
+    "en": "Within a single render, `n` is a constant 0 (a snapshot). All three calls are `setN(0 + 1)`, so after batching the result is 1. To increment three times you need the functional form `setN(prev => prev + 1)`."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "seo",
+   "q": {
+    "vi": "Trang cửa hàng đã deploy nhiều tuần nhưng không bao giờ xuất hiện trên Google. Dòng nào là nguyên nhân?",
+    "en": "The shop page has been live for weeks but never shows up on Google. Which line is the cause?"
+   },
+   "code": "<head>\n  <meta charset=\"utf-8\">\n  <title>Giày chạy bộ | Shop</title>\n  <meta name=\"description\" content=\"Giày chạy bộ chính hãng\">\n  <meta name=\"robots\" content=\"noindex, follow\">\n</head>",
+   "options": [
+    {
+     "vi": "Thẻ `<title>` quá ngắn nên bị loại khỏi chỉ mục",
+     "en": "The `<title>` is too short so the page is excluded from the index"
+    },
+    {
+     "vi": "`noindex` trong meta robots yêu cầu công cụ tìm kiếm không đưa trang vào chỉ mục",
+     "en": "`noindex` in the robots meta tag tells search engines not to put the page in the index"
+    },
+    {
+     "vi": "`follow` ngăn bot đọc nội dung của trang",
+     "en": "`follow` stops crawlers from reading the page content"
+    },
+    {
+     "vi": "Thiếu `<meta name=\"keywords\">` nên Google không biết chủ đề",
+     "en": "The missing `<meta name=\"keywords\">` means Google cannot tell the topic"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "`noindex` là chỉ thị rõ ràng yêu cầu bỏ trang khỏi kết quả tìm kiếm; cần xóa nó (hoặc đổi thành `index, follow`). `follow` chỉ cho phép đi theo link, và Google đã bỏ qua meta keywords từ lâu nên việc thiếu nó không ảnh hưởng.",
+    "en": "`noindex` is an explicit directive to keep the page out of search results; remove it (or use `index, follow`). `follow` merely allows following links, and Google has ignored the meta keywords tag for years so its absence is irrelevant."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "react",
+   "q": {
+    "vi": "Bên trong một component con nằm trong `<form action={fn}>` (React 19), hook nào cho biết form cha có đang gửi hay không mà không cần truyền props?",
+    "en": "Inside a child component rendered within a `<form action={fn}>` (React 19), which hook reports whether the parent form is submitting without passing props?"
+   },
+   "options": [
+    {
+     "vi": "`useActionState`",
+     "en": "`useActionState`"
+    },
+    {
+     "vi": "`useFormStatus`",
+     "en": "`useFormStatus`"
+    },
+    {
+     "vi": "`useOptimistic`",
+     "en": "`useOptimistic`"
+    },
+    {
+     "vi": "`useTransition`",
+     "en": "`useTransition`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "`useFormStatus` đọc trạng thái (`pending`, `data`...) của `<form>` cha gần nhất và phải được gọi trong component con của form. `useActionState` thuộc về component sở hữu action, `useOptimistic` dùng cho cập nhật lạc quan, `useTransition` theo dõi transition riêng.",
+    "en": "`useFormStatus` reads the status (`pending`, `data` and so on) of the closest parent `<form>` and must be called from a component rendered inside that form. `useActionState` belongs to the component owning the action, `useOptimistic` is for optimistic updates and `useTransition` tracks its own transitions."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "seo",
+   "q": {
+    "vi": "Những việc nào giúp gom tín hiệu và tránh nội dung trùng lặp giữa nhiều URL của cùng một trang? Chọn tất cả đáp án đúng (Select all that apply).",
+    "en": "Which of these help consolidate signals and avoid duplicate content across multiple URLs of the same page? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "Thẻ `<link rel=\"canonical\">` trỏ về URL chính",
+     "en": "A `<link rel=\"canonical\">` pointing to the preferred URL"
+    },
+    {
+     "vi": "Chuyển hướng 301 từ `www` sang bản không `www` (hoặc ngược lại)",
+     "en": "A 301 redirect from `www` to non-`www` (or the reverse)"
+    },
+    {
+     "vi": "Chặn các biến thể URL bằng `Disallow` trong `robots.txt` để bot không thấy canonical",
+     "en": "Block URL variants with `Disallow` in `robots.txt` so bots never see the canonical"
+    },
+    {
+     "vi": "Liên kết nội bộ nhất quán tới một phiên bản URL duy nhất",
+     "en": "Consistent internal links to one single URL version"
+    },
+    {
+     "vi": "Đặt cùng một `<meta name=\"keywords\">` cho mọi biến thể",
+     "en": "Set the same `<meta name=\"keywords\">` on every variant"
+    }
+   ],
+   "answer": [
+    0,
+    1,
+    3
+   ],
+   "explain": {
+    "vi": "Canonical, redirect 301 và liên kết nội bộ nhất quán đều chỉ rõ URL ưu tiên. `Disallow` chặn crawl nên bot không đọc được canonical, tín hiệu không được gộp và URL vẫn có thể bị index chỉ với địa chỉ. Meta keywords không có tác dụng.",
+    "en": "Canonical tags, 301 redirects and consistent internal links all point to the preferred URL. `Disallow` blocks crawling, so bots cannot read the canonical, signals are not merged and the bare URL can still be indexed. Meta keywords do nothing here."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "performance",
+   "q": {
+    "vi": "Bạn nên thêm `loading=\"lazy\"` cho ảnh LCP (ảnh hero ở đầu trang) để trang tải nhanh hơn.",
+    "en": "You should add `loading=\"lazy\"` to the LCP image (the hero image at the top of the page) to make the page load faster."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Sai. Lazy loading làm trình duyệt trì hoãn ảnh cho đến khi biết nó nằm trong khung nhìn, khiến LCP chậm hơn. Ảnh LCP nên tải sớm, có thể kèm `fetchpriority=\"high\"` hoặc preload; chỉ lazy-load ảnh nằm dưới màn hình đầu tiên.",
+    "en": "False. Lazy loading makes the browser defer the image until it knows it is in the viewport, which delays LCP. The LCP image should load early, optionally with `fetchpriority=\"high\"` or a preload; only lazy-load images below the fold."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "typescript",
+   "q": {
+    "vi": "Đoạn code này in ra gì sau khi biên dịch và chạy?",
+    "en": "What does this code print after it is compiled and run?"
+   },
+   "code": "enum Color {\n  Red,\n  Green\n}\n\nconsole.log(Color[0], Color.Green)",
+   "options": [
+    {
+     "vi": "`undefined 1`",
+     "en": "`undefined 1`"
+    },
+    {
+     "vi": "`Red Green`",
+     "en": "`Red Green`"
+    },
+    {
+     "vi": "`0 Green`",
+     "en": "`0 Green`"
+    },
+    {
+     "vi": "`Red 1`",
+     "en": "`Red 1`"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "Enum số của TypeScript được biên dịch thành đối tượng có ánh xạ hai chiều: `Color.Red = 0` và `Color[0] = \"Red\"`. Vì vậy `Color[0]` là `\"Red\"` và `Color.Green` là `1`, kết quả `Red 1`. Enum chuỗi thì không có ánh xạ ngược.",
+    "en": "Numeric TypeScript enums compile to an object with a two-way mapping: `Color.Red = 0` and `Color[0] = \"Red\"`. So `Color[0]` is `\"Red\"` and `Color.Green` is `1`, giving `Red 1`. String enums have no reverse mapping."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "frontend-essentials",
+   "q": {
+    "vi": "Khi nào trình duyệt gửi một request preflight `OPTIONS` trước request CORS thật?",
+    "en": "When does the browser send a preflight `OPTIONS` request before the actual CORS request?"
+   },
+   "options": [
+    {
+     "vi": "Với mọi request `GET` tới một domain khác",
+     "en": "For every `GET` request to a different domain"
+    },
+    {
+     "vi": "Chỉ khi server trả về lỗi 5xx cho lần gọi đầu",
+     "en": "Only when the server returned a 5xx error on the first call"
+    },
+    {
+     "vi": "Với request cross-origin \"không đơn giản\", ví dụ có header tùy chỉnh hoặc `Content-Type: application/json`",
+     "en": "For \"non-simple\" cross-origin requests, for example with custom headers or `Content-Type: application/json`"
+    },
+    {
+     "vi": "Mỗi khi trang dùng HTTPS thay vì HTTP",
+     "en": "Whenever the page uses HTTPS instead of HTTP"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Request \"đơn giản\" (GET/HEAD/POST với header và content-type an toàn) không cần preflight. Request có header tùy chỉnh, `Authorization`, phương thức như `PUT`/`DELETE` hoặc JSON content-type sẽ được hỏi trước bằng `OPTIONS`. HTTPS và lỗi 5xx không liên quan.",
+    "en": "A \"simple\" request (GET/HEAD/POST with safe headers and content types) needs no preflight. Requests with custom headers, `Authorization`, methods like `PUT`/`DELETE` or a JSON content type are first checked with `OPTIONS`. HTTPS and 5xx errors are unrelated."
+   }
+  }
+ ]
+}

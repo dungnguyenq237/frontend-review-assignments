@@ -1,0 +1,672 @@
+{
+ "id": "intermediate-2",
+ "level": "intermediate",
+ "number": 2,
+ "questions": [
+  {
+   "type": "output",
+   "topic": "javascript",
+   "q": {
+    "vi": "Thứ tự in ra của đoạn code sau là gì?",
+    "en": "In what order does this code log?"
+   },
+   "code": "console.log(0);\n\nasync function load() {\n  console.log(1);\n  await null;\n  console.log(2);\n}\n\nload();\nPromise.resolve().then(() => console.log(4));\nconsole.log(3);",
+   "options": [
+    {
+     "vi": "`0 1 2 3 4`",
+     "en": "`0 1 2 3 4`"
+    },
+    {
+     "vi": "`0 1 3 4 2`",
+     "en": "`0 1 3 4 2`"
+    },
+    {
+     "vi": "`0 3 1 2 4`",
+     "en": "`0 3 1 2 4`"
+    },
+    {
+     "vi": "`0 1 3 2 4`",
+     "en": "`0 1 3 2 4`"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "Hàm `async` chạy đồng bộ cho tới `await` đầu tiên nên in `0`, `1` rồi `3` ngay. `await null` đưa phần còn lại của hàm vào hàng đợi microtask trước, sau đó mới tới callback `.then` được xếp sau đó, nên `2` in trước `4`. Vì vậy thứ tự là `0 1 3 2 4`.",
+    "en": "An `async` function runs synchronously up to its first `await`, so `0`, `1` and `3` print right away. `await null` queues the rest of the function as a microtask first, and the `.then` callback is queued after it, so `2` prints before `4`. The order is therefore `0 1 3 2 4`."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "react",
+   "q": {
+    "vi": "Với `useEffect`, hàm cleanup được trả về từ effect chạy vào lúc nào?",
+    "en": "When does the cleanup function returned from a `useEffect` run?"
+   },
+   "options": [
+    {
+     "vi": "Trước khi effect chạy lại do dependency thay đổi, và khi component unmount",
+     "en": "Before the effect re-runs because a dependency changed, and when the component unmounts"
+    },
+    {
+     "vi": "Chỉ khi component unmount",
+     "en": "Only when the component unmounts"
+    },
+    {
+     "vi": "Chỉ một lần ngay sau khi effect chạy xong lần đầu",
+     "en": "Only once, right after the effect finishes for the first time"
+    },
+    {
+     "vi": "Trước mọi lần render, kể cả khi dependency không đổi",
+     "en": "Before every render, even when no dependency changed"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Cleanup chạy trước lần chạy tiếp theo của effect (khi dependency đổi) và khi unmount, dùng để hủy đăng ký, clear timer hoặc abort request. Không phải chỉ lúc unmount, và cũng không chạy ở mọi render nếu dependency không đổi. Ở dev với StrictMode, React còn mount-cleanup-mount thêm một vòng để lộ cleanup bị thiếu.",
+    "en": "Cleanup runs before the effect's next run (when dependencies changed) and on unmount, which is where you unsubscribe, clear timers or abort requests. It is not unmount-only, and it does not run on every render if the dependencies are unchanged. In development with StrictMode React also does an extra mount-cleanup-mount cycle to expose missing cleanups."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "seo",
+   "q": {
+    "vi": "Nếu một trang vừa có `<meta name=\"robots\" content=\"noindex\">` vừa bị chặn trong `robots.txt`, công cụ tìm kiếm vẫn luôn đọc được thẻ noindex và loại trang khỏi kết quả.",
+    "en": "If a page has `<meta name=\"robots\" content=\"noindex\">` and is also blocked in `robots.txt`, search engines will still reliably read the noindex tag and drop the page from results."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Sai. `robots.txt` chặn việc crawl, nên bot không tải trang và không bao giờ thấy thẻ noindex; URL vẫn có thể xuất hiện trong kết quả (chỉ có URL) nếu có link trỏ tới. Muốn gỡ khỏi chỉ mục, hãy cho phép crawl và dùng noindex (hoặc header `X-Robots-Tag`).",
+    "en": "False. `robots.txt` blocks crawling, so the bot never fetches the page and never sees the noindex tag; the URL can still appear in results (URL only) if other pages link to it. To remove a page from the index, allow crawling and use noindex (or an `X-Robots-Tag` header)."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "typescript",
+   "q": {
+    "vi": "TypeScript báo lỗi trong hàm này. Cách sửa đúng là gì?",
+    "en": "TypeScript reports an error in this function. What is the correct fix?"
+   },
+   "code": "type Shape =\n  | { kind: 'circle'; radius: number }\n  | { kind: 'square'; size: number };\n\nfunction area(shape: Shape): number {\n  switch (shape.kind) {\n    case 'circle':\n      return Math.PI * shape.radius ** 2;\n    case 'square':\n      return shape.radius * shape.radius;\n  }\n}",
+   "options": [
+    {
+     "vi": "Đổi `Shape` thành interface với các trường tùy chọn",
+     "en": "Turn `Shape` into an interface with optional fields"
+    },
+    {
+     "vi": "Thêm nhánh `default: return 0` vào `switch`",
+     "en": "Add a `default: return 0` branch to the `switch`"
+    },
+    {
+     "vi": "Ép kiểu `(shape as any).radius` trong nhánh `square`",
+     "en": "Cast `(shape as any).radius` in the `square` branch"
+    },
+    {
+     "vi": "Dùng `shape.size * shape.size` trong nhánh `square`, vì thu hẹp theo `kind` chỉ để lại thành viên có `size`",
+     "en": "Use `shape.size * shape.size` in the `square` branch, because narrowing on `kind` leaves only the member that has `size`"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "Đây là discriminated union: trong `case 'square'`, TypeScript thu hẹp `shape` về `{ kind: 'square'; size: number }`, nên `shape.radius` không tồn tại, lỗi là do truy cập nhầm trường. Thêm `default` không sửa được lỗi này, còn `as any` chỉ che giấu bug và làm mất kiểm tra an toàn.",
+    "en": "This is a discriminated union: inside `case 'square'` TypeScript narrows `shape` to `{ kind: 'square'; size: number }`, so `shape.radius` does not exist; the bug is accessing the wrong field. Adding a `default` does not fix that error, and `as any` merely hides the bug and loses type safety."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "frontend-essentials",
+   "q": {
+    "vi": "Những phát biểu nào về CORS (Cross-Origin Resource Sharing) là đúng? Chọn tất cả đáp án đúng.",
+    "en": "Which statements about CORS (Cross-Origin Resource Sharing) are true? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "Trình duyệt thực thi CORS; server cho phép bằng các header phản hồi như `Access-Control-Allow-Origin`",
+     "en": "The browser enforces CORS; the server opts in with response headers such as `Access-Control-Allow-Origin`"
+    },
+    {
+     "vi": "CORS ngăn các công cụ như `curl` hoặc script backend gọi API",
+     "en": "CORS stops tools such as `curl` or a backend script from calling the API"
+    },
+    {
+     "vi": "Request có header tùy chỉnh hoặc method như `PUT` thường kích hoạt preflight `OPTIONS` trước",
+     "en": "Requests with custom headers or methods like `PUT` normally trigger a preflight `OPTIONS` request first"
+    },
+    {
+     "vi": "Dùng `fetch(url, { mode: 'no-cors' })` cho phép script đọc được nội dung phản hồi",
+     "en": "Using `fetch(url, { mode: 'no-cors' })` lets the script read the response body"
+    },
+    {
+     "vi": "Thêm header `Access-Control-Allow-Origin` vào request ở phía client sẽ sửa được lỗi bị chặn",
+     "en": "Adding an `Access-Control-Allow-Origin` header to the request on the client fixes a blocked call"
+    },
+    {
+     "vi": "Phản hồi `Access-Control-Allow-Origin: *` không dùng được cho request có kèm credentials (cookie)",
+     "en": "A response with `Access-Control-Allow-Origin: *` cannot be used for credentialed requests (cookies)"
+    }
+   ],
+   "answer": [
+    0,
+    2,
+    5
+   ],
+   "explain": {
+    "vi": "CORS là cơ chế bảo vệ của trình duyệt: server khai báo origin được phép bằng header phản hồi, request \"không đơn giản\" cần preflight `OPTIONS`, và với credentials thì không được dùng ký tự `*`. `curl` hay backend không bị CORS chặn. `no-cors` chỉ trả về phản hồi opaque không đọc được, và header `Access-Control-*` phải do server gửi, thêm ở request thì vô tác dụng.",
+    "en": "CORS is a browser safeguard: the server declares allowed origins in response headers, \"non-simple\" requests need a preflight `OPTIONS`, and credentialed requests cannot use the `*` wildcard. `curl` and backend code are not blocked by CORS. `no-cors` only yields an opaque response you cannot read, and `Access-Control-*` headers must be sent by the server, so adding them to the request does nothing."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "build-tools",
+   "q": {
+    "vi": "Vì sao dev server của Vite thường khởi động nhanh hơn nhiều so với dev server truyền thống đóng gói toàn bộ ứng dụng?",
+    "en": "Why does the Vite dev server usually start much faster than a traditional dev server that bundles the whole app first?"
+   },
+   "options": [
+    {
+     "vi": "Nó giữ toàn bộ app trong bộ nhớ dưới dạng WebAssembly",
+     "en": "It keeps the whole app in memory compiled to WebAssembly"
+    },
+    {
+     "vi": "Nó bỏ qua hoàn toàn việc chuyển đổi TypeScript và JSX",
+     "en": "It skips transforming TypeScript and JSX altogether"
+    },
+    {
+     "vi": "Nó phục vụ mã nguồn dưới dạng ES modules gốc theo yêu cầu, và chỉ tiền đóng gói (pre-bundle) các dependency bằng công cụ nhanh",
+     "en": "It serves source files as native ES modules on demand and only pre-bundles dependencies with a fast native-speed tool"
+    },
+    {
+     "vi": "Nó đóng gói ứng dụng trong một Web Worker chạy nền",
+     "en": "It bundles the app inside a background Web Worker"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Trong dev, Vite không đóng gói cả ứng dụng: trình duyệt tự nạp ES module và Vite chỉ biến đổi từng file khi được yêu cầu, còn dependency được pre-bundle một lần (và cache) bằng công cụ biên dịch nhanh. Vì thế thời gian khởi động gần như không tăng theo kích thước app. TypeScript/JSX vẫn được biến đổi, chỉ là theo từng file.",
+    "en": "In development Vite does not bundle the whole app: the browser loads native ES modules and Vite transforms each file only when it is requested, while dependencies are pre-bundled once (and cached) with a fast compiled tool. Start-up time therefore barely grows with app size. TypeScript and JSX are still transformed, just per file."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "react",
+   "q": {
+    "vi": "Người dùng bấm nút đúng một lần. Sau đó nút hiển thị gì?",
+    "en": "The user clicks the button once. What does the button show afterwards?"
+   },
+   "code": "function App() {\n  const [items, setItems] = useState([1, 2, 3]);\n\n  function add() {\n    items.push(4);\n    setItems(items);\n  }\n\n  return <button onClick={add}>{items.length}</button>;\n}",
+   "options": [
+    {
+     "vi": "`4`",
+     "en": "`4`"
+    },
+    {
+     "vi": "`3`",
+     "en": "`3`"
+    },
+    {
+     "vi": "Báo lỗi vì state là read-only",
+     "en": "It throws because state is read-only"
+    },
+    {
+     "vi": "`undefined`",
+     "en": "`undefined`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "`push` sửa trực tiếp mảng cũ rồi `setItems(items)` truyền lại đúng tham chiếu đó. React so sánh bằng `Object.is`, thấy không đổi nên bỏ qua việc cập nhật UI, và nút vẫn hiển thị `3`. Muốn cập nhật phải tạo mảng mới, ví dụ `setItems([...items, 4])`.",
+    "en": "`push` mutates the old array and `setItems(items)` passes back the very same reference. React compares with `Object.is`, sees no change and skips updating the UI, so the button keeps showing `3`. To update it you must create a new array, for example `setItems([...items, 4])`."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "state-management",
+   "q": {
+    "vi": "Với `createSlice` của Redux Toolkit, viết `state.count += 1` trong reducer sẽ sửa trực tiếp object state cũ của store.",
+    "en": "With Redux Toolkit's `createSlice`, writing `state.count += 1` in a reducer mutates the store's previous state object in place."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Sai. Redux Toolkit dùng Immer: `state` trong reducer là một draft, mọi thay đổi được ghi lại rồi tạo ra object state mới bất biến, còn state cũ giữ nguyên. Nhờ vậy cú pháp trông như \"mutate\" nhưng Redux vẫn nhận được state mới để so sánh và cập nhật UI.",
+    "en": "False. Redux Toolkit uses Immer: `state` inside the reducer is a draft, your changes are recorded and turned into a new immutable state object while the old one stays untouched. The syntax looks like mutation, but Redux still receives a new state it can compare to update the UI."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "nextjs",
+   "q": {
+    "vi": "Trong Next.js 16, ở trang `app/blog/[slug]/page.tsx`, cách đúng để đọc `slug` là gì?",
+    "en": "In Next.js 16, in a page at `app/blog/[slug]/page.tsx`, what is the correct way to read `slug`?"
+   },
+   "options": [
+    {
+     "vi": "`const { slug } = params` (đọc đồng bộ như object thường)",
+     "en": "`const { slug } = params` (read synchronously as a plain object)"
+    },
+    {
+     "vi": "`const { slug } = await params` vì `params` là một Promise",
+     "en": "`const { slug } = await params` because `params` is a Promise"
+    },
+    {
+     "vi": "Gọi `useParams()` trực tiếp trong Server Component của trang",
+     "en": "Call `useParams()` directly inside the page Server Component"
+    },
+    {
+     "vi": "Đọc `searchParams.slug`",
+     "en": "Read `searchParams.slug`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Từ Next.js 15 các request API như `params` và `searchParams` là bất đồng bộ, và Next.js 16 gỡ hẳn cách truy cập đồng bộ, nên page là hàm `async` và phải `await params`. `useParams()` là hook của Client Component, còn `searchParams` chứa query string (`?a=1`) chứ không phải segment động của đường dẫn.",
+    "en": "Since Next.js 15 request APIs such as `params` and `searchParams` are asynchronous, and Next.js 16 removes synchronous access, so the page is an `async` function that must `await params`. `useParams()` is a Client Component hook, and `searchParams` holds the query string (`?a=1`), not the dynamic path segment."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "css",
+   "q": {
+    "vi": "Hai phần tử là block bình thường, không có padding hay border. Khoảng cách dọc giữa A và B là bao nhiêu?",
+    "en": "Both elements are normal block boxes with no padding or borders. What is the vertical space between A and B?"
+   },
+   "code": "<style>\n  .a { margin-bottom: 20px; }\n  .b { margin-top: 30px; }\n</style>\n<div class=\"a\">A</div>\n<div class=\"b\">B</div>",
+   "options": [
+    {
+     "vi": "`30px`",
+     "en": "`30px`"
+    },
+    {
+     "vi": "`50px`",
+     "en": "`50px`"
+    },
+    {
+     "vi": "`20px`",
+     "en": "`20px`"
+    },
+    {
+     "vi": "`10px`",
+     "en": "`10px`"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Margin dọc của hai block liền kề sẽ gộp lại (margin collapsing) và khoảng cách bằng giá trị lớn hơn, nên là `30px` chứ không phải tổng `50px`. Margin không gộp khi có padding/border ngăn cách, với flex/grid item, hay khi một bên tạo block formatting context.",
+    "en": "The vertical margins of adjacent block boxes collapse and the gap equals the larger value, so it is `30px`, not the sum `50px`. Margins do not collapse when padding or a border separates them, for flex or grid items, or when one side establishes a new block formatting context."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "performance",
+   "q": {
+    "vi": "Những hành động nào thường giúp cải thiện Largest Contentful Paint (LCP)? Chọn tất cả đáp án đúng.",
+    "en": "Which actions typically improve Largest Contentful Paint (LCP)? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "Thêm `loading=\"lazy\"` cho ảnh hero",
+     "en": "Add `loading=\"lazy\"` to the hero image"
+    },
+    {
+     "vi": "Preload ảnh hero hoặc đặt `fetchpriority=\"high\"` cho nó",
+     "en": "Preload the hero image or give it `fetchpriority=\"high\"`"
+    },
+    {
+     "vi": "Nạp ảnh hero bằng một script phía client sau khi hydration",
+     "en": "Load the hero image with a client-side script after hydration"
+    },
+    {
+     "vi": "Giảm thời gian phản hồi của server (TTFB) bằng cache hoặc CDN",
+     "en": "Reduce server response time (TTFB) with caching or a CDN"
+    },
+    {
+     "vi": "Phục vụ ảnh đúng kích thước, định dạng hiện đại như AVIF hoặc WebP",
+     "en": "Serve a correctly sized image in a modern format such as AVIF or WebP"
+    }
+   ],
+   "answer": [
+    1,
+    3,
+    4
+   ],
+   "explain": {
+    "vi": "LCP thường là ảnh hero hoặc khối chữ lớn. Preload/`fetchpriority=\"high\"` giúp trình duyệt tải sớm, TTFB thấp giúp mọi thứ bắt đầu sớm hơn, ảnh nhẹ và đúng kích thước tải nhanh hơn. Lazy-load ảnh LCP hoặc chỉ chèn nó sau hydration đều trì hoãn việc phát hiện và tải ảnh, làm LCP tệ đi.",
+    "en": "LCP is usually the hero image or a large text block. Preloading or `fetchpriority=\"high\"` lets the browser fetch it early, low TTFB makes everything start sooner, and a small, correctly sized image downloads faster. Lazy-loading the LCP image or inserting it only after hydration delays its discovery and download, making LCP worse."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "typescript",
+   "q": {
+    "vi": "Lợi ích chính của toán tử `satisfies` (TypeScript 4.9+) so với chú thích kiểu trên biến là gì?",
+    "en": "What is the main benefit of the `satisfies` operator (TypeScript 4.9+) compared with a type annotation on a variable?"
+   },
+   "options": [
+    {
+     "vi": "Nó tắt kiểm tra kiểu cho giá trị đó",
+     "en": "It turns type checking off for that value"
+    },
+    {
+     "vi": "Nó biến giá trị thành `readonly`",
+     "en": "It makes the value `readonly`"
+    },
+    {
+     "vi": "Nó kiểm tra giá trị có khớp với một kiểu hay không nhưng vẫn giữ kiểu suy luận hẹp hơn",
+     "en": "It validates the value against a type while keeping its narrower inferred type"
+    },
+    {
+     "vi": "Nó chuyển đổi giá trị sang kiểu đó lúc chạy",
+     "en": "It converts the value to that type at runtime"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Với `const palette = { red: [255, 0, 0] } satisfies Record<string, number[]>`, TypeScript kiểm tra cấu trúc nhưng vẫn nhớ `palette.red` là `number[]` và biết các key cụ thể. Chú thích `: Record<string, number[]>` sẽ làm mất thông tin hẹp đó. `satisfies` không đổi giá trị lúc chạy và không làm nó `readonly`.",
+    "en": "With `const palette = { red: [255, 0, 0] } satisfies Record<string, number[]>`, TypeScript checks the structure but still remembers that `palette.red` is a `number[]` and knows the exact keys. An annotation like `: Record<string, number[]>` would lose that narrower information. `satisfies` changes nothing at runtime and does not make the value `readonly`."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "react",
+   "q": {
+    "vi": "Khi component cha đổi prop `userId`, thẻ vẫn hiển thị người dùng đầu tiên. Lỗi là gì?",
+    "en": "When the parent changes the `userId` prop, the card keeps showing the first user. What is the bug?"
+   },
+   "code": "function UserCard({ userId }) {\n  const [user, setUser] = useState(null);\n\n  useEffect(() => {\n    fetch(`/api/users/${userId}`)\n      .then((res) => res.json())\n      .then(setUser);\n  }, []);\n\n  return <h2>{user ? user.name : 'Loading...'}</h2>;\n}",
+   "options": [
+    {
+     "vi": "`setUser` phải được bọc trong `useCallback`",
+     "en": "`setUser` must be wrapped in `useCallback`"
+    },
+    {
+     "vi": "`userId` bị thiếu trong mảng dependency nên effect không bao giờ chạy lại",
+     "en": "`userId` is missing from the dependency array, so the effect never re-runs"
+    },
+    {
+     "vi": "Không thể gọi `fetch` bên trong `useEffect`",
+     "en": "`fetch` cannot be called inside `useEffect`"
+    },
+    {
+     "vi": "State phải được khởi tạo bằng `undefined` thay vì `null`",
+     "en": "State must be initialized with `undefined` instead of `null`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Effect dùng `userId` nhưng mảng dependency là `[]`, nên nó chỉ chạy một lần lúc mount và dữ liệu bị cũ (stale) khi prop đổi. Cần khai báo `[userId]`, và nên thêm cleanup (cờ `ignore` hoặc `AbortController`) để request cũ không ghi đè kết quả mới. `fetch` trong effect là hợp lệ, `setUser` đã ổn định, và `null` hay `undefined` đều dùng được.",
+    "en": "The effect uses `userId` but its dependency array is `[]`, so it runs only once on mount and the data goes stale when the prop changes. It needs `[userId]`, ideally with cleanup (an `ignore` flag or an `AbortController`) so an old response cannot overwrite a newer one. `fetch` in an effect is valid, `setUser` is stable, and `null` or `undefined` both work."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "javascript",
+   "q": {
+    "vi": "`Promise.all` bị reject ngay khi có bất kỳ promise đầu vào nào reject, còn `Promise.allSettled` chờ tất cả kết thúc và không reject vì promise đầu vào lỗi.",
+    "en": "`Promise.all` rejects as soon as any input promise rejects, whereas `Promise.allSettled` waits for all of them and does not reject because an input failed."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Đúng. `Promise.all` \"fail-fast\": lỗi đầu tiên làm cả promise bị reject (các promise còn lại vẫn chạy nhưng kết quả bị bỏ). `Promise.allSettled` luôn resolve với mảng `{ status, value | reason }` cho từng promise, hữu ích khi bạn muốn xử lý từng kết quả thành công hoặc thất bại riêng.",
+    "en": "True. `Promise.all` is fail-fast: the first rejection rejects the whole result (the other promises keep running but their results are discarded). `Promise.allSettled` always resolves with an array of `{ status, value | reason }` objects, which is useful when you want to handle each success or failure on its own."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "micro-frontend",
+   "q": {
+    "vi": "Trong Module Federation, đánh dấu `react` là dependency `shared` với `singleton: true` có tác dụng gì?",
+    "en": "In Module Federation, what does marking `react` as a `shared` dependency with `singleton: true` achieve?"
+   },
+   "options": [
+    {
+     "vi": "Buộc mỗi remote luôn dùng bản React riêng đi kèm",
+     "en": "Forces every remote to always use its own bundled copy of React"
+    },
+    {
+     "vi": "Đảm bảo chỉ một instance React được nạp lúc chạy cho cả host và remote, tránh lỗi hook/context do nhiều bản React",
+     "en": "Ensures only one React instance is loaded at runtime for host and remotes, avoiding hook/context errors caused by duplicate copies"
+    },
+    {
+     "vi": "Làm React chỉ được tải sau lần tương tác đầu tiên của người dùng",
+     "en": "Makes React load only after the first user interaction"
+    },
+    {
+     "vi": "Khóa các remote không cho nâng cấp phiên bản",
+     "en": "Prevents remotes from ever upgrading their versions"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "React dựa vào trạng thái nội bộ toàn cục (hooks, context), nên hai bản React cùng chạy sẽ gây lỗi như \"Invalid hook call\". `singleton: true` buộc Module Federation chỉ nạp một bản dùng chung (thường chọn phiên bản cao nhất tương thích) và cảnh báo khi range phiên bản xung đột. Nó không liên quan tới việc lazy-load hay khóa phiên bản.",
+    "en": "React relies on global internal state (hooks, context), so two copies running together cause errors such as \"Invalid hook call\". `singleton: true` makes Module Federation load a single shared copy (usually the highest compatible version) and warn when version ranges conflict. It has nothing to do with lazy loading or locking versions."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "html",
+   "q": {
+    "vi": "`<script defer src=\"app.js\">` khác `<script async src=\"app.js\">` như thế nào?",
+    "en": "How does `<script defer src=\"app.js\">` differ from `<script async src=\"app.js\">`?"
+   },
+   "options": [
+    {
+     "vi": "`defer` tải song song và chạy sau khi HTML parse xong, theo thứ tự trong tài liệu; `async` chạy ngay khi tải xong, thứ tự không đảm bảo",
+     "en": "`defer` downloads in parallel and runs after HTML parsing finishes, in document order; `async` runs as soon as it is downloaded, in no guaranteed order"
+    },
+    {
+     "vi": "`async` chạy sau khi parse xong còn `defer` chạy ngay khi tải xong",
+     "en": "`async` runs after parsing finishes while `defer` runs as soon as it is downloaded"
+    },
+    {
+     "vi": "Cả hai đều chặn việc parse HTML cho tới khi script chạy xong",
+     "en": "Both block HTML parsing until the script has run"
+    },
+    {
+     "vi": "`defer` chỉ có tác dụng với script inline",
+     "en": "`defer` only works on inline scripts"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Cả hai đều tải script song song mà không chặn parser. `defer` giữ script lại tới khi tài liệu parse xong và chạy theo đúng thứ tự xuất hiện, phù hợp với script phụ thuộc DOM hoặc nhau. `async` chạy ngay khi tải xong (có thể làm gián đoạn parse), thứ tự không xác định, hợp với script độc lập như analytics. Cả hai chỉ có tác dụng với script có `src`.",
+    "en": "Both download the script in parallel without blocking the parser. `defer` holds the script until the document is parsed and runs scripts in document order, which suits scripts that need the DOM or each other. `async` runs as soon as the download finishes (possibly interrupting parsing) in unpredictable order, which suits independent scripts like analytics. Both only apply to scripts with `src`."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "state-management",
+   "q": {
+    "vi": "Đoạn code sau in ra gì?",
+    "en": "What does this code log?"
+   },
+   "code": "const state = { user: { name: 'Ana' }, theme: 'dark' };\nconst next = { ...state, theme: 'light' };\nnext.user.name = 'Bo';\n\nconsole.log(state.user.name, state.theme, state === next);",
+   "options": [
+    {
+     "vi": "`Ana dark false`",
+     "en": "`Ana dark false`"
+    },
+    {
+     "vi": "`Ana light true`",
+     "en": "`Ana light true`"
+    },
+    {
+     "vi": "`Bo dark false`",
+     "en": "`Bo dark false`"
+    },
+    {
+     "vi": "`Bo light true`",
+     "en": "`Bo light true`"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Spread `{ ...state }` chỉ sao chép nông: `next.theme` được ghi đè nhưng `next.user` vẫn là cùng một object với `state.user`. Vì vậy `next.user.name = 'Bo'` cũng sửa `state.user.name`, trong khi `state.theme` vẫn là `'dark'` và `state === next` là `false`. Cập nhật lồng nhau cần spread từng tầng hoặc dùng Immer.",
+    "en": "The spread `{ ...state }` is a shallow copy: `next.theme` is overridden but `next.user` is still the same object as `state.user`. So `next.user.name = 'Bo'` also changes `state.user.name`, while `state.theme` stays `'dark'` and `state === next` is `false`. Nested updates need spreading at every level or a tool like Immer."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "nextjs",
+   "q": {
+    "vi": "Server Component có thể làm những điều nào mà Client Component không thể làm trực tiếp? Chọn tất cả đáp án đúng.",
+    "en": "Which of these can a Server Component do that a Client Component cannot do directly? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "Là hàm `async` và `await` dữ liệu (ví dụ truy vấn database) ngay trong thân component",
+     "en": "Be an `async` function and `await` data (for example a database query) directly in its body"
+    },
+    {
+     "vi": "Dùng `useState`",
+     "en": "Use `useState`"
+    },
+    {
+     "vi": "Đọc biến bí mật phía server như `process.env.DB_PASSWORD` một cách an toàn vì code đó không gửi xuống trình duyệt",
+     "en": "Safely read server-only secrets such as `process.env.DB_PASSWORD`, because its code never ships to the browser"
+    },
+    {
+     "vi": "Gắn handler `onClick`",
+     "en": "Attach an `onClick` handler"
+    },
+    {
+     "vi": "Không thêm JavaScript của chính component đó vào bundle phía client",
+     "en": "Add none of its own component JavaScript to the client bundle"
+    }
+   ],
+   "answer": [
+    0,
+    2,
+    4
+   ],
+   "explain": {
+    "vi": "Server Component chạy chỉ trên server nên có thể `await` trực tiếp, truy cập database/secret an toàn và không đưa code render của nó vào bundle client. Ngược lại `useState` và event handler như `onClick` cần tương tác trong trình duyệt, vì thế chỉ có trong Client Component (`'use client'`).",
+    "en": "A Server Component runs only on the server, so it can `await` directly, access databases and secrets safely, and its rendering code is not part of the client bundle. In contrast `useState` and event handlers such as `onClick` need browser interactivity, so they belong in Client Components (`'use client'`)."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "performance",
+   "q": {
+    "vi": "Người dùng báo tiêu đề bị nhảy xuống khi trang tải, làm CLS cao. Cách sửa trực tiếp nhất là gì?",
+    "en": "Users report that the heading jumps down while the page loads, hurting CLS. What is the most direct fix?"
+   },
+   "code": "<article>\n  <img src=\"/images/banner.jpg\" alt=\"Summer sale\">\n  <h1>Summer sale starts today</h1>\n  <p>Free shipping on every order.</p>\n</article>",
+   "options": [
+    {
+     "vi": "Thêm `width` và `height` (hoặc CSS `aspect-ratio`) cho ảnh để trình duyệt giữ chỗ trước khi ảnh tải xong",
+     "en": "Add `width` and `height` (or CSS `aspect-ratio`) to the image so the browser reserves space before it loads"
+    },
+    {
+     "vi": "Thêm `loading=\"lazy\"` cho ảnh",
+     "en": "Add `loading=\"lazy\"` to the image"
+    },
+    {
+     "vi": "Chuyển ảnh sang định dạng PNG",
+     "en": "Convert the image to PNG"
+    },
+    {
+     "vi": "Thêm `decoding=\"async\"` cho ảnh",
+     "en": "Add `decoding=\"async\"` to the image"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Không có kích thước, trình duyệt không biết ảnh cao bao nhiêu nên khi ảnh tải xong, nội dung bên dưới bị đẩy xuống gây layout shift. Khai báo `width`/`height` (trình duyệt tính tỉ lệ khung) hoặc `aspect-ratio` giữ sẵn chỗ. Lazy loading, PNG hay `decoding=\"async\"` không giữ chỗ nên không sửa được CLS.",
+    "en": "Without dimensions the browser does not know the image height, so when it loads the content below is pushed down, causing a layout shift. Declaring `width`/`height` (the browser derives the aspect ratio) or `aspect-ratio` reserves space up front. Lazy loading, PNG or `decoding=\"async\"` do not reserve space, so they do not fix CLS."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "state-management",
+   "q": {
+    "vi": "TanStack Query (React Query) chủ yếu được thiết kế để quản lý loại state nào?",
+    "en": "What kind of state is TanStack Query (React Query) primarily designed to manage?"
+   },
+   "options": [
+    {
+     "vi": "Giá trị các trường trong form",
+     "en": "Form field values"
+    },
+    {
+     "vi": "State giao diện cục bộ như đóng/mở modal",
+     "en": "Local UI state such as whether a modal is open"
+    },
+    {
+     "vi": "Dữ liệu cần dùng chung giữa các component qua Context",
+     "en": "Data shared between components through Context"
+    },
+    {
+     "vi": "Server state: dữ liệu bất đồng bộ từ xa với cache, khử trùng request, refetch nền và invalidation",
+     "en": "Server state: remote async data with caching, request deduplication, background refetching and invalidation"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "TanStack Query chuyên về server state, tức dữ liệu thuộc về backend và có thể lỗi thời: nó cung cấp cache theo query key, loading/error state, refetch nền, retry và invalidation. Form, trạng thái modal hay dữ liệu chia sẻ thuần client vẫn hợp với `useState`, thư viện form hoặc store client như Zustand.",
+    "en": "TanStack Query specializes in server state, meaning data owned by the backend that can become stale: it provides caching by query key, loading/error states, background refetching, retries and invalidation. Form values, modal flags and purely client-side shared data still fit `useState`, form libraries or a client store such as Zustand."
+   }
+  }
+ ]
+}

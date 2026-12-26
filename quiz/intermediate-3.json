@@ -1,0 +1,668 @@
+{
+ "id": "intermediate-3",
+ "level": "intermediate",
+ "number": 3,
+ "questions": [
+  {
+   "type": "multi",
+   "topic": "typescript",
+   "q": {
+    "vi": "Cho `interface User { id: number; name: string; email: string }`. Những kiểu nào sau đây cho ra kiểu chỉ có đúng hai thuộc tính `id` và `name` (cả hai bắt buộc)? Chọn tất cả đáp án đúng.",
+    "en": "Given `interface User { id: number; name: string; email: string }`, which of the following types produce a type with exactly the two required properties `id` and `name`? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "`Partial<User>`",
+     "en": "`Partial<User>`"
+    },
+    {
+     "vi": "`Pick<User, 'id' | 'name'>`",
+     "en": "`Pick<User, 'id' | 'name'>`"
+    },
+    {
+     "vi": "`Exclude<User, 'email'>`",
+     "en": "`Exclude<User, 'email'>`"
+    },
+    {
+     "vi": "`Omit<User, 'email'>`",
+     "en": "`Omit<User, 'email'>`"
+    },
+    {
+     "vi": "`Required<Pick<User, 'id' | 'name'>>`",
+     "en": "`Required<Pick<User, 'id' | 'name'>>`"
+    }
+   ],
+   "answer": [
+    1,
+    3,
+    4
+   ],
+   "explain": {
+    "vi": "`Pick` chọn đúng các khóa cho trước, `Omit` loại khóa `email`, còn `Required<Pick<...>>` cũng cho ra { id; name } với cả hai bắt buộc. `Partial<User>` giữ cả ba khóa nhưng tùy chọn. `Exclude` lọc các thành viên của một union, không phải khóa của object: `User` không phải `\"email\"` nên kết quả vẫn là `User`.",
+    "en": "`Pick` selects exactly the given keys, `Omit` removes `email`, and `Required<Pick<...>>` also yields { id; name } with both required. `Partial<User>` keeps all three keys but makes them optional. `Exclude` filters members of a union, not keys of an object: `User` is not assignable to `\"email\"`, so the result is still `User`."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "build-tools",
+   "q": {
+    "vi": "Bạn chỉ import một hàm từ lodash nhưng bundle vẫn chứa gần toàn bộ thư viện. Những thực hành nào giúp tree shaking hoạt động hiệu quả? Chọn tất cả đáp án đúng.",
+    "en": "You import a single function from lodash but the bundle still contains most of the library. Which practices help tree shaking work effectively? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "Dùng `import _ from 'lodash'` rồi gọi `_.debounce`",
+     "en": "Dùng `import _ from 'lodash'` rồi gọi `_.debounce`"
+    },
+    {
+     "vi": "Dùng bản ES module như `lodash-es`",
+     "en": "Dùng bản ES module như `lodash-es`"
+    },
+    {
+     "vi": "Tăng mức nén của minifier",
+     "en": "Tăng mức nén của minifier"
+    },
+    {
+     "vi": "Khai báo `\"sideEffects\": false` chính xác trong package.json của thư viện",
+     "en": "Khai báo `\"sideEffects\": false` chính xác trong package.json của thư viện"
+    },
+    {
+     "vi": "Giữ cú pháp `import`/`export` thay vì transpile sang CommonJS",
+     "en": "Giữ cú pháp `import`/`export` thay vì transpile sang CommonJS"
+    }
+   ],
+   "answer": [
+    1,
+    3,
+    4
+   ],
+   "explain": {
+    "vi": "Tree shaking dựa vào phân tích tĩnh cú pháp ES module: cần bản ESM (`lodash-es`), không transpile sớm sang `require`, và cờ `sideEffects` để bundler dám loại các module không dùng. `import _ from \"lodash\"` kéo cả bản CommonJS khó phân tích, còn mức nén của minifier chỉ rút gọn mã, không loại module không dùng.",
+    "en": "Tree shaking relies on static analysis of ES module syntax: you need an ESM build (`lodash-es`), no early transpilation to `require`, and an accurate `sideEffects` flag so the bundler dares to drop unused modules. `import _ from \"lodash\"` pulls in the CommonJS build that is hard to analyze, and a stronger minifier only shrinks code, it does not remove unused modules."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "javascript",
+   "q": {
+    "vi": "Đoạn code sau in ra gì?",
+    "en": "What does this code log?"
+   },
+   "code": "const a = { n: { v: 1 } };\nconst b = { ...a };\nb.n.v = 2;\n\nconst c = structuredClone(a);\nc.n.v = 3;\n\nconsole.log(a.n.v, b.n.v, c.n.v);",
+   "options": [
+    {
+     "vi": "2 2 3",
+     "en": "2 2 3"
+    },
+    {
+     "vi": "1 2 3",
+     "en": "1 2 3"
+    },
+    {
+     "vi": "2 2 2",
+     "en": "2 2 2"
+    },
+    {
+     "vi": "1 1 3",
+     "en": "1 1 3"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Spread `{ ...a }` chỉ sao chép nông: `b.n` vẫn trỏ tới cùng object `a.n`, nên `b.n.v = 2` làm `a.n.v` cũng thành 2. `structuredClone` sao chép sâu nên `c.n` là object mới và việc gán 3 không ảnh hưởng `a`. Kết quả: 2 2 3.",
+    "en": "The spread `{ ...a }` only copies shallowly: `b.n` still points to the same object as `a.n`, so `b.n.v = 2` also changes `a.n.v`. `structuredClone` makes a deep copy, so `c.n` is a new object and assigning 3 does not affect `a`. The result is 2 2 3."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "state-management",
+   "q": {
+    "vi": "Sau khi dispatch `todos/added`, giao diện không cập nhật dù mảng đã có thêm phần tử. Vấn đề và cách sửa là gì?",
+    "en": "After dispatching `todos/added` the UI does not update even though the array has a new item. What is the problem and the fix?"
+   },
+   "code": "function todosReducer(state = [], action) {\n  switch (action.type) {\n    case 'todos/added':\n      state.push(action.payload);\n      return state;\n    default:\n      return state;\n  }\n}",
+   "options": [
+    {
+     "vi": "`push` là bất đồng bộ nên mảng chưa kịp cập nhật",
+     "en": "`push` is asynchronous so the array is not updated in time"
+    },
+    {
+     "vi": "Nhánh `default` phải trả về `null`",
+     "en": "The `default` branch must return `null`"
+    },
+    {
+     "vi": "Reducer sửa trực tiếp mảng cũ rồi trả về cùng tham chiếu nên so sánh tham chiếu thấy không đổi; cần trả về `[...state, action.payload]`",
+     "en": "The reducer mutates the old array and returns the same reference, so reference equality sees no change; return `[...state, action.payload]`"
+    },
+    {
+     "vi": "Reducer phải tự gọi `store.dispatch` sau khi `push`",
+     "en": "The reducer must call `store.dispatch` itself after `push`"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "Redux và các selector dựa vào so sánh tham chiếu (`===`) để biết state có đổi không. `state.push` thay đổi mảng tại chỗ và trả về chính nó nên mọi thứ bị coi là không đổi, đồng thời phá tính dự đoán được. Hãy trả về mảng mới. (Redux Toolkit `createSlice` dùng Immer nên cho phép viết kiểu \"mutate\" an toàn.)",
+    "en": "Redux and selectors rely on reference comparison (`===`) to detect changes. `state.push` mutates the array in place and returns the same reference, so everything looks unchanged, and it also breaks predictability. Return a new array instead. (Redux Toolkit's `createSlice` uses Immer, which makes \"mutating\" syntax safe.)"
+   }
+  },
+  {
+   "type": "output",
+   "topic": "html",
+   "q": {
+    "vi": "Trình duyệt parse đoạn HTML này (HTML không đóng `<p>` đúng cách). Dòng `console.log` in ra số nào?",
+    "en": "The browser parses this HTML (the `<p>` is not nested validly). Which number does the `console.log` line print?"
+   },
+   "code": "<div id=\"box\">\n  <p>One<div>Two</div></p>\n</div>\n<script>\n  console.log(document.querySelectorAll('#box p').length);\n</script>",
+   "options": [
+    {
+     "vi": "1",
+     "en": "1"
+    },
+    {
+     "vi": "2",
+     "en": "2"
+    },
+    {
+     "vi": "0",
+     "en": "0"
+    },
+    {
+     "vi": "3",
+     "en": "3"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "`<div>` không được nằm trong `<p>`, nên khi parser gặp `<div>` nó tự đóng `<p>` đang mở: ta có `<p>One</p>` rồi `<div>Two</div>` là anh em. Thẻ `</p>` thừa sau đó không có `<p>` nào để đóng, nên theo đặc tả parser tạo ra một `<p>` rỗng. Kết quả là hai phần tử `p` trong DOM.",
+    "en": "A `<div>` cannot live inside a `<p>`, so when the parser meets `<div>` it implicitly closes the open `<p>`: you get `<p>One</p>` followed by a sibling `<div>Two</div>`. The stray `</p>` then has no open `<p>` to close, so per the spec the parser creates an empty `<p>`. The DOM therefore contains two `p` elements."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "nextjs",
+   "q": {
+    "vi": "Từ Next.js 15 trở đi, `fetch()` trong Server Component được cache mặc định trừ khi bạn chủ động tắt cache.",
+    "en": "Since Next.js 15, `fetch()` in a Server Component is cached by default unless you explicitly opt out."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Sai. Next.js 14 và trước đó cache `fetch` theo mặc định, nhưng từ Next.js 15 mặc định đã đổi thành không cache; muốn cache bạn phải bật rõ ràng (ví dụ `cache: \"force-cache\"`, hoặc `\"use cache\"` với Cache Components ở Next.js 16). Việc đổi mặc định này tránh dữ liệu cũ gây bất ngờ.",
+    "en": "False. Next.js 14 and earlier cached `fetch` by default, but since Next.js 15 the default is no caching; you must opt in explicitly (for example `cache: \"force-cache\"`, or `\"use cache\"` with Cache Components in Next.js 16). The change avoids surprising stale data."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "state-management",
+   "q": {
+    "vi": "Provider được viết là `<AppContext.Provider value={{ user, setUser }}>` trong một component re-render thường xuyên. Hệ quả là gì?",
+    "en": "A provider is written as `<AppContext.Provider value={{ user, setUser }}>` inside a component that re-renders often. What is the consequence?"
+   },
+   "options": [
+    {
+     "vi": "Mỗi lần render tạo object `value` mới nên mọi consumer đều render lại dù `user` không đổi, trừ khi memo hóa `value`",
+     "en": "Each render creates a new `value` object, so every consumer re-renders even if `user` did not change, unless `value` is memoized"
+    },
+    {
+     "vi": "Chỉ những component thực sự đọc `user` mới render lại",
+     "en": "Only components that actually read `user` re-render"
+    },
+    {
+     "vi": "React ném lỗi vì giá trị context phải là kiểu nguyên thủy",
+     "en": "React throws because context values must be primitives"
+    },
+    {
+     "vi": "Consumer không bao giờ cập nhật vì tham chiếu object luôn khác nhau",
+     "en": "Consumers never update because the object reference always differs"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Context so sánh `value` bằng `Object.is` và không có selector: khi tham chiếu đổi, mọi component gọi `useContext` đều render lại, kể cả khi chỉ dùng một phần dữ liệu. Object literal inline luôn là tham chiếu mới. Giải pháp: `useMemo` cho value, tách nhiều context, hoặc dùng thư viện store có selector.",
+    "en": "Context compares `value` with `Object.is` and has no selectors: when the reference changes, every component calling `useContext` re-renders, even if it only uses part of the data. An inline object literal is always a new reference. Fixes: `useMemo` the value, split into several contexts, or use a store library with selectors."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "react",
+   "q": {
+    "vi": "Bấm nút một lần, số lượng chỉ tăng 1 thay vì 3. Cách sửa đúng là gì?",
+    "en": "After one click the quantity increases by only 1 instead of 3. What is the correct fix?"
+   },
+   "code": "function Cart() {\n  const [qty, setQty] = useState(0);\n\n  const addThree = () => {\n    setQty(qty + 1);\n    setQty(qty + 1);\n    setQty(qty + 1);\n  };\n\n  return <button onClick={addThree}>Qty: {qty}</button>;\n}",
+   "options": [
+    {
+     "vi": "Bọc ba lệnh `setQty` trong `useEffect`",
+     "en": "Wrap the three `setQty` calls in `useEffect`"
+    },
+    {
+     "vi": "Dùng dạng hàm: `setQty((prev) => prev + 1)` ở cả ba lần gọi",
+     "en": "Use the updater form: `setQty((prev) => prev + 1)` in all three calls"
+    },
+    {
+     "vi": "Đổi `qty` thành biến `let` để gán lại được",
+     "en": "Change `qty` to a `let` variable so it can be reassigned"
+    },
+    {
+     "vi": "Bọc `addThree` trong `useCallback`",
+     "en": "Wrap `addThree` in `useCallback`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Trong một lần render, `qty` là giá trị chụp lại (0), nên cả ba lệnh `setQty(qty + 1)` đều xếp hàng \"đặt thành 1\". Dạng hàm `prev => prev + 1` xếp hàng một phép biến đổi dựa trên kết quả trước đó nên cho ra 3. `useEffect`, `let` hay `useCallback` không thay đổi việc `qty` bị đóng băng trong closure của lần render đó.",
+    "en": "Within a single render, `qty` is a captured snapshot (0), so all three `setQty(qty + 1)` calls queue \"set to 1\". The updater form `prev => prev + 1` queues a transformation based on the previous queued result, giving 3. `useEffect`, `let` or `useCallback` do not change the fact that `qty` is frozen in that render's closure."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "react",
+   "q": {
+    "vi": "`useMemo` là một đảm bảo ngữ nghĩa: React sẽ không bao giờ tính lại giá trị đã memo khi dependency không đổi.",
+    "en": "`useMemo` is a semantic guarantee: React will never recompute the memoized value while its dependencies are unchanged."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Sai. `useMemo` chỉ là công cụ tối ưu hiệu năng; React có thể bỏ cache (ví dụ để giải phóng bộ nhớ) và tính lại bất cứ lúc nào. Vì thế code vẫn phải đúng khi không có `useMemo`, và không nên dùng nó để đảm bảo tính đồng nhất tham chiếu mang tính logic nghiệp vụ.",
+    "en": "False. `useMemo` is only a performance optimization; React may discard the cache (for example to free memory) and recompute whenever it wants. Your code must therefore stay correct without `useMemo`, and you should not rely on it for referential identity that carries business logic."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "micro-frontend",
+   "q": {
+    "vi": "Trong Module Federation, tại sao host và các remote thường cấu hình `shared: { react: { singleton: true } }`?",
+    "en": "In Module Federation, why do the host and remotes usually configure `shared: { react: { singleton: true } }`?"
+   },
+   "options": [
+    {
+     "vi": "Để chỉ có một bản React được tải lúc chạy; hai bản React cùng tồn tại dễ gây lỗi hook/context như \"Invalid hook call\"",
+     "en": "So only one copy of React is loaded at runtime; two copies at once easily cause hook/context errors such as \"Invalid hook call\""
+    },
+    {
+     "vi": "Để remote biên dịch nhanh hơn bằng cách bỏ qua TypeScript",
+     "en": "So remotes compile faster by skipping TypeScript"
+    },
+    {
+     "vi": "Để buộc mọi remote được build gộp vào bundle của host lúc build",
+     "en": "To force every remote to be built into the host bundle at build time"
+    },
+    {
+     "vi": "Để cho phép React chạy trong Web Worker",
+     "en": "To allow React to run inside a Web Worker"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "`singleton: true` nói với runtime của Module Federation chỉ dùng một instance của package được chia sẻ. React cần duy nhất một bản vì hooks và context gắn với module React đang render; hai bản sẽ phá chúng. Thường kèm `requiredVersion` để cảnh báo khi lệch phiên bản, và không liên quan tới TypeScript hay Web Worker.",
+    "en": "`singleton: true` tells the Module Federation runtime to use only one instance of the shared package. React must be a single copy because hooks and context are tied to the React module doing the rendering; two copies break them. It is usually paired with `requiredVersion` to warn on mismatches, and has nothing to do with TypeScript or Web Workers."
+   }
+  },
+  {
+   "type": "multi",
+   "topic": "performance",
+   "q": {
+    "vi": "Những kỹ thuật nào giúp cải thiện INP (Interaction to Next Paint) của một trang? Chọn tất cả đáp án đúng.",
+    "en": "Which techniques help improve a page's INP (Interaction to Next Paint)? Select all that apply."
+   },
+   "options": [
+    {
+     "vi": "Thêm `fetchpriority=\"high\"` cho ảnh hero",
+     "en": "Thêm `fetchpriority=\"high\"` cho ảnh hero"
+    },
+    {
+     "vi": "Chia handler click dài thành các phần nhỏ và nhường main thread giữa các phần (ví dụ `scheduler.yield()`)",
+     "en": "Chia handler click dài thành các phần nhỏ và nhường main thread giữa các phần (ví dụ `scheduler.yield()`)"
+    },
+    {
+     "vi": "Chuyển ảnh sang định dạng WebP",
+     "en": "Chuyển ảnh sang định dạng WebP"
+    },
+    {
+     "vi": "Đánh dấu cập nhật không khẩn cấp bằng `startTransition`",
+     "en": "Đánh dấu cập nhật không khẩn cấp bằng `startTransition`"
+    },
+    {
+     "vi": "Chuyển tính toán nặng sang Web Worker",
+     "en": "Chuyển tính toán nặng sang Web Worker"
+    }
+   ],
+   "answer": [
+    1,
+    3,
+    4
+   ],
+   "explain": {
+    "vi": "INP đo độ trễ từ lúc người dùng tương tác đến khung hình tiếp theo, nên cần giảm công việc chặn main thread: chia tác vụ dài và yield, dùng `startTransition` để input vẫn mượt, đẩy tính toán nặng sang worker. `fetchpriority` và nén ảnh WebP ảnh hưởng tới LCP/dung lượng tải, không phải độ phản hồi khi tương tác.",
+    "en": "INP measures the delay from a user interaction to the next painted frame, so you need to reduce main-thread blocking: split long tasks and yield, use `startTransition` to keep input responsive, and move heavy computation to a worker. `fetchpriority` and WebP compression affect LCP and download size, not interaction responsiveness."
+   }
+  },
+  {
+   "type": "bug",
+   "topic": "css",
+   "q": {
+    "vi": "Tooltip vẫn nằm sau banner dù đã đặt `z-index: 999`. Nguyên nhân khả dĩ nhất là gì?",
+    "en": "The tooltip still appears behind the banner even though it has `z-index: 999`. What is the most likely cause?"
+   },
+   "code": ".tooltip {\n  z-index: 999;\n  top: 0;\n  left: 0;\n}\n\n.banner {\n  position: relative;\n  z-index: 1;\n}",
+   "options": [
+    {
+     "vi": "`z-index` chỉ được phép tối đa là 100",
+     "en": "`z-index` is capped at 100"
+    },
+    {
+     "vi": "`z-index` chỉ hoạt động trên phần tử `display: block`",
+     "en": "`z-index` only works on `display: block` elements"
+    },
+    {
+     "vi": "`.tooltip` không có `position` (mặc định `static`) nên `z-index` cùng `top`/`left` không có tác dụng; cần `position: absolute` (hoặc `relative`/`fixed`)",
+     "en": "`.tooltip` has no `position` (default `static`), so `z-index` and `top`/`left` have no effect; it needs `position: absolute` (or `relative`/`fixed`)"
+    },
+    {
+     "vi": "`top` và `left` phải dùng đơn vị `px` thì `z-index` mới được áp dụng",
+     "en": "`top` and `left` must use `px` for `z-index` to apply"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "`z-index` và các thuộc tính offset chỉ áp dụng cho phần tử đã được định vị (`position` khác `static`), hoặc là flex/grid item đối với riêng `z-index`. `.tooltip` đang ở `static` nên bị vẽ theo thứ tự thông thường, dưới banner có `position: relative`. Không có giới hạn 100 và đơn vị hay `display` không ảnh hưởng.",
+    "en": "`z-index` and offset properties only apply to positioned elements (`position` other than `static`), or to flex/grid items in the case of `z-index`. `.tooltip` is `static`, so it is painted in normal order beneath the `position: relative` banner. There is no cap at 100, and neither units nor `display` matter here."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "javascript",
+   "q": {
+    "vi": "Bạn gửi 5 request độc lập và muốn hiển thị kết quả của những request thành công ngay cả khi một số request thất bại. Nên dùng gì?",
+    "en": "You send 5 independent requests and want to show the results of those that succeeded even if some fail. What should you use?"
+   },
+   "options": [
+    {
+     "vi": "`Promise.all`",
+     "en": "`Promise.all`"
+    },
+    {
+     "vi": "`Promise.race`",
+     "en": "`Promise.race`"
+    },
+    {
+     "vi": "`Promise.any`",
+     "en": "`Promise.any`"
+    },
+    {
+     "vi": "`Promise.allSettled`",
+     "en": "`Promise.allSettled`"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "`Promise.allSettled` chờ mọi promise kết thúc và trả về mảng `{ status, value | reason }` cho từng cái, nên bạn lọc được các request thành công. `Promise.all` reject ngay khi có một cái lỗi, `race` chỉ lấy promise xong đầu tiên (dù thành công hay lỗi), còn `any` chỉ trả về promise thành công đầu tiên.",
+    "en": "`Promise.allSettled` waits for every promise and returns an array of `{ status, value | reason }` entries, so you can pick out the successes. `Promise.all` rejects as soon as one fails, `race` takes the first promise to settle (success or failure), and `any` only returns the first fulfilled one."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "nextjs",
+   "q": {
+    "vi": "Trong Next.js 16 (App Router), cách đúng để đọc segment động `slug` trong một Server Component page là gì?",
+    "en": "In Next.js 16 (App Router), what is the correct way to read the dynamic `slug` segment in a Server Component page?"
+   },
+   "options": [
+    {
+     "vi": "`const { slug } = params` (truy cập đồng bộ)",
+     "en": "`const { slug } = params` (synchronous access)"
+    },
+    {
+     "vi": "`const slug = window.location.pathname.split(\"/\").pop()`",
+     "en": "`const slug = window.location.pathname.split(\"/\").pop()`"
+    },
+    {
+     "vi": "`const { slug } = context.query` trong `getServerSideProps`",
+     "en": "`const { slug } = context.query` in `getServerSideProps`"
+    },
+    {
+     "vi": "`const { slug } = await params`",
+     "en": "`const { slug } = await params`"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "Từ Next.js 15, các request API như `params`, `searchParams`, `cookies()` và `headers()` là bất đồng bộ; Next.js 16 gỡ hẳn lớp tương thích truy cập đồng bộ, nên phải `await params` (ở Client Component dùng `use(params)`). `window` không tồn tại trên server, còn `getServerSideProps` thuộc Pages Router.",
+    "en": "Since Next.js 15 request APIs such as `params`, `searchParams`, `cookies()` and `headers()` are asynchronous, and Next.js 16 removes the synchronous-access compatibility layer, so you must `await params` (use `use(params)` in a Client Component). `window` does not exist on the server, and `getServerSideProps` belongs to the Pages Router."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "build-tools",
+   "q": {
+    "vi": "Vì sao dev server của Vite thường khởi động nhanh hơn nhiều so với cấu hình webpack dev kiểu truyền thống trên ứng dụng lớn?",
+    "en": "Why does Vite's dev server usually start much faster than a traditional webpack dev setup on a large application?"
+   },
+   "options": [
+    {
+     "vi": "Nó bỏ qua việc transpile TypeScript và JSX nên trình duyệt chạy mã thô",
+     "en": "It skips transpiling TypeScript and JSX so the browser runs raw source"
+    },
+    {
+     "vi": "Nó giữ cả app trong một chunk dựng sẵn được cache trên CDN",
+     "en": "It keeps the whole app in one prebuilt chunk cached on a CDN"
+    },
+    {
+     "vi": "Nó tắt HMR nên có ít việc phải làm hơn",
+     "en": "It disables HMR so there is less work to do"
+    },
+    {
+     "vi": "Nó phục vụ mã nguồn dưới dạng ES module gốc theo yêu cầu và chỉ pre-bundle dependency bên thứ ba một lần, thay vì bundle cả app trước khi chạy",
+     "en": "It serves source files as native ES modules on demand and only pre-bundles third-party dependencies once, instead of bundling the whole app up front"
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explain": {
+    "vi": "Vite để trình duyệt tự nạp các ES module và chỉ biến đổi từng file khi được yêu cầu (TypeScript/JSX vẫn được transpile, không chạy mã thô), cộng với bước pre-bundle dependency một lần. Nhờ vậy thời gian khởi động gần như không phụ thuộc kích thước app. Bản build production vẫn bundle bình thường.",
+    "en": "Vite lets the browser load ES modules natively and transforms each file only when requested (TypeScript and JSX are still transpiled, not run raw), plus a one-off dependency pre-bundle step. Start-up time therefore barely depends on app size. The production build still bundles as usual."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "frontend-essentials",
+   "q": {
+    "vi": "Trang ở `https://app.example.com` dùng `fetch` gọi sang `https://api.example.com`. Request nào sẽ khiến trình duyệt gửi trước một request preflight `OPTIONS`?",
+    "en": "A page at `https://app.example.com` uses `fetch` to call `https://api.example.com`. Which request makes the browser send a preflight `OPTIONS` request first?"
+   },
+   "options": [
+    {
+     "vi": "`GET` không có header tùy chỉnh",
+     "en": "`GET` with no custom headers"
+    },
+    {
+     "vi": "`POST` với `Content-Type: application/x-www-form-urlencoded`",
+     "en": "`POST` with `Content-Type: application/x-www-form-urlencoded`"
+    },
+    {
+     "vi": "`POST` với `Content-Type: application/json`",
+     "en": "`POST` with `Content-Type: application/json`"
+    },
+    {
+     "vi": "`HEAD` không có header tùy chỉnh",
+     "en": "`HEAD` with no custom headers"
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explain": {
+    "vi": "CORS chỉ coi là \"simple request\" khi method là GET/HEAD/POST và Content-Type chỉ thuộc `text/plain`, `multipart/form-data` hoặc `application/x-www-form-urlencoded` (không có header tùy chỉnh). `application/json` nằm ngoài danh sách đó nên trình duyệt phải hỏi server bằng preflight `OPTIONS`; thêm header như `Authorization` cũng gây preflight.",
+    "en": "CORS treats a request as \"simple\" only when the method is GET/HEAD/POST and the Content-Type is limited to `text/plain`, `multipart/form-data` or `application/x-www-form-urlencoded` (with no custom headers). `application/json` falls outside that list, so the browser must ask the server with a preflight `OPTIONS` request; adding a header such as `Authorization` also triggers one."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "typescript",
+   "q": {
+    "vi": "Đoạn TypeScript này compile thành công. Nó in ra gì?",
+    "en": "This TypeScript code compiles successfully. What does it log?"
+   },
+   "code": "type Point = { x: number };\n\nconst raw = { x: 1, y: 2 };\nconst p: Point = raw;\n\nconsole.log(Object.keys(p).length);",
+   "options": [
+    {
+     "vi": "1",
+     "en": "1"
+    },
+    {
+     "vi": "2",
+     "en": "2"
+    },
+    {
+     "vi": "Lỗi biên dịch: thuộc tính `y` không tồn tại trong kiểu `Point`",
+     "en": "Compile error: property `y` does not exist in type `Point`"
+    },
+    {
+     "vi": "`undefined`",
+     "en": "`undefined`"
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explain": {
+    "vi": "Kiểm tra thuộc tính thừa (excess property check) chỉ áp dụng cho object literal \"mới\" gán trực tiếp. `raw` là biến đã có sẵn nên gán sang `Point` chỉ cần có `x: number`, thuộc tính `y` được chấp nhận. Kiểu bị xóa khi chạy, object vẫn có hai khóa `x` và `y` nên in ra 2.",
+    "en": "The excess property check only applies to \"fresh\" object literals assigned directly. `raw` is an existing variable, so assigning it to `Point` only requires `x: number` and the extra `y` is accepted. Types are erased at runtime, the object still has two keys, `x` and `y`, so it prints 2."
+   }
+  },
+  {
+   "type": "tf",
+   "topic": "seo",
+   "q": {
+    "vi": "Thẻ `<link rel=\"canonical\">` chỉ là một gợi ý (hint) cho Google, nên Google vẫn có thể chọn URL canonical khác.",
+    "en": "A `<link rel=\"canonical\">` tag is only a hint to Google, so Google may still choose a different canonical URL."
+   },
+   "options": [
+    {
+     "vi": "Đúng",
+     "en": "True"
+    },
+    {
+     "vi": "Sai",
+     "en": "False"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Đúng. Canonical là tín hiệu mạnh nhưng không phải chỉ thị bắt buộc; Google còn cân nhắc redirect, sitemap, liên kết nội bộ và nội dung trùng lặp để chọn URL canonical cuối cùng. Vì vậy các tín hiệu này nên nhất quán với nhau, tránh canonical trỏ tới trang bị redirect hoặc `noindex`.",
+    "en": "True. Canonical is a strong signal but not a binding directive; Google also weighs redirects, sitemaps, internal links and duplicate content when choosing the final canonical URL. These signals should therefore agree, and the canonical should not point to a redirected or `noindex` page."
+   }
+  },
+  {
+   "type": "single",
+   "topic": "css",
+   "q": {
+    "vi": "Một flex item chứa chuỗi URL rất dài làm layout bị tràn ra ngoài container thay vì co lại. Cách khắc phục thường dùng là gì?",
+    "en": "A flex item containing a very long URL stretches the layout and overflows its flex container instead of shrinking. What is the usual fix?"
+   },
+   "options": [
+    {
+     "vi": "Đặt `min-width: 0` cho flex item đó (kèm `overflow` hoặc xuống dòng nếu cần)",
+     "en": "Set `min-width: 0` on that flex item (plus `overflow` or wrapping as needed)"
+    },
+    {
+     "vi": "Đặt `flex-wrap: nowrap` cho container",
+     "en": "Set `flex-wrap: nowrap` on the container"
+    },
+    {
+     "vi": "Đặt `align-items: stretch` cho container",
+     "en": "Set `align-items: stretch` on the container"
+    },
+    {
+     "vi": "Đặt `order: -1` cho item",
+     "en": "Set `order: -1` on the item"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "Flex item có `min-width: auto` mặc định, nghĩa là không chịu co nhỏ hơn kích thước nội dung nhỏ nhất (từ dài nhất không ngắt được). Đặt `min-width: 0` cho phép item co lại để `overflow` hoặc `text-overflow` phát huy. `nowrap` đã là mặc định, `align-items` tác động trục ngang chéo, còn `order` chỉ đổi thứ tự.",
+    "en": "Flex items default to `min-width: auto`, meaning they refuse to shrink below their minimum content size (the longest unbreakable word). Setting `min-width: 0` lets the item shrink so `overflow` or `text-overflow` can take effect. `nowrap` is already the default, `align-items` works on the cross axis, and `order` only changes ordering."
+   }
+  },
+  {
+   "type": "output",
+   "topic": "react",
+   "q": {
+    "vi": "Người dùng bấm nút đúng một lần. `console.log` in ra gì và nút hiển thị gì sau khi render lại?",
+    "en": "The user clicks the button exactly once. What does `console.log` print and what does the button show after the re-render?"
+   },
+   "code": "function Demo() {\n  const [count, setCount] = useState(0);\n\n  function handleClick() {\n    setCount(count + 1);\n    console.log(count);\n  }\n\n  return <button onClick={handleClick}>Count: {count}</button>;\n}",
+   "options": [
+    {
+     "vi": "In ra `0`, nút hiển thị `Count: 1`",
+     "en": "Logs `0`, the button shows `Count: 1`"
+    },
+    {
+     "vi": "In ra `1`, nút hiển thị `Count: 1`",
+     "en": "Logs `1`, the button shows `Count: 1`"
+    },
+    {
+     "vi": "In ra `0`, nút vẫn hiển thị `Count: 0` cho tới lần bấm thứ hai",
+     "en": "Logs `0`, the button still shows `Count: 0` until the second click"
+    },
+    {
+     "vi": "In ra `1`, nút vẫn hiển thị `Count: 0`",
+     "en": "Logs `1`, the button still shows `Count: 0`"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": {
+    "vi": "State là snapshot của lần render hiện tại: trong `handleClick`, `count` vẫn là 0 dù đã gọi `setCount(count + 1)`, nên log in ra 0. `setCount` chỉ lên lịch một lần render mới, và lần render đó thấy `count` = 1 nên nút hiển thị `Count: 1` ngay, không phải đợi lần bấm sau.",
+    "en": "State is a snapshot of the current render: inside `handleClick`, `count` is still 0 even after calling `setCount(count + 1)`, so the log prints 0. `setCount` only schedules a new render, and that render sees `count` as 1, so the button shows `Count: 1` right away rather than after another click."
+   }
+  }
+ ]
+}

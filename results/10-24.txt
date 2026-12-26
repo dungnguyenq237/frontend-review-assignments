@@ -1,0 +1,1222 @@
+@@@ Paginated search
+--- code
+import { useState, useEffect } from 'react'
+// GET /search?q=...&page=1 returns an array of { id, title }.
+
+function useResults(query) {
+  // The page is stored with the query it belongs to, so a new query implicitly resets to page 1
+  // without ever firing a request for (new query, old page).
+  const [pageState, setPageState] = useState({ query, page: 1 })
+  const page = pageState.query === query ? pageState.page : 1
+  const setPage = p => setPageState({ query, page: p })
+
+  const [data, setData] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    setLoading(true)
+    setError(null)
+    fetch('/search?q=' + encodeURIComponent(query) + '&page=' + page, { signal: ctrl.signal })
+      .then(r => {
+        if (!r.ok) throw new Error('Search failed: ' + r.status)
+        return r.json()
+      })
+      .then(d => { if (!ctrl.signal.aborted) setData(d) })
+      .catch(e => { if (!ctrl.signal.aborted) setError(e) })
+      .finally(() => { if (!ctrl.signal.aborted) setLoading(false) })
+    return () => ctrl.abort()
+  }, [query, page])
+
+  return { data, page, setPage, loading, error }
+}
+--- short
+import { useState, useEffect } from 'react'
+
+function useResults(query) {
+  const [s, setS] = useState({ query, page: 1 })
+  const page = s.query === query ? s.page : 1
+  const [data, setData] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    const c = new AbortController(), ok = () => !c.signal.aborted
+    setLoading(true)
+    setError(null)
+    fetch(`/search?q=${encodeURIComponent(query)}&page=${page}`, { signal: c.signal })
+      .then(r => { if (!r.ok) throw Error(r.status); return r.json() })
+      .then(d => ok() && setData(d), e => ok() && setError(e))
+      .finally(() => ok() && setLoading(false))
+    return () => c.abort()
+  }, [query, page])
+  return { data, page, setPage: p => setS({ query, page: p }), loading, error }
+}
+--- notes
+- [High] Stale responses overwrite newer results — the effect has no cancellation, so a slow older request can resolve last and call `setData` · users see results for the wrong query or page · create an `AbortController` per run, pass `signal` to `fetch`, abort in cleanup and ignore aborted results.
+- [High] `query` missing from the dependency array — the effect only re-runs on `page` · typing a new query never refetches · depend on `[query, page]`.
+- [Medium] Page is not reset when the query changes — `page` is independent state · a new query can request page 3 of different results · key the page to the query (or reset it) so a query change implies page 1 without a wasted request.
+- [Medium] Loading and error state are never tracked — no `loading`/`error` state and no `r.ok` check, so HTTP errors are parsed as data · spinners and errors are wrong during rapid changes · set loading/error per run and only clear them in `finally` if the run was not aborted.
+- [Medium] Query is concatenated unencoded — `&`, `#` or `+` in user input corrupts the URL · wrong or injectable search parameters · use `encodeURIComponent(query)`.
+- Tests: type "a" then "ab" with the first request delayed and assert only "ab" results render; change query on page 3 and assert the request is page 1; return 500 and assert `error` is set and `loading` ends false; use query `a&b` and assert it is encoded.
+
+@@@ Notification context
+--- code
+import { createContext, useContext, useState, useCallback, useMemo } from 'react'
+
+// Separate contexts: a count change must not notify theme-only consumers.
+const ThemeContext = createContext(null)
+const NotificationContext = createContext(null)
+
+function useTheme() {
+  const ctx = useContext(ThemeContext)
+  if (!ctx) throw new Error('useTheme must be used inside Provider')
+  return ctx
+}
+
+function useNotifications() {
+  const ctx = useContext(NotificationContext)
+  if (!ctx) throw new Error('useNotifications must be used inside Provider')
+  return ctx
+}
+
+function Provider({ children }) {
+  const [theme, setTheme] = useState('light')
+  const [count, setCount] = useState(0)
+
+  // Functional update: several notify() calls in one tick each add one.
+  const notify = useCallback(() => setCount(c => c + 1), [])
+
+  const themeValue = useMemo(() => ({ theme, setTheme }), [theme])
+  const notificationValue = useMemo(() => ({ count, notify }), [count, notify])
+
+  return (
+    <ThemeContext.Provider value={themeValue}>
+      <NotificationContext.Provider value={notificationValue}>
+        {children}
+      </NotificationContext.Provider>
+    </ThemeContext.Provider>
+  )
+}
+--- short
+import { createContext, useContext, useState, useCallback, useMemo } from 'react'
+
+const T = createContext(null), N = createContext(null)
+const need = (c, n) => { const v = useContext(c); if (!v) throw Error(n + ' needs Provider'); return v }
+const useTheme = () => need(T, 'useTheme')
+const useNotifications = () => need(N, 'useNotifications')
+
+function Provider({ children }) {
+  const [theme, setTheme] = useState('light')
+  const [count, setCount] = useState(0)
+  const notify = useCallback(() => setCount(c => c + 1), [])
+  const t = useMemo(() => ({ theme, setTheme }), [theme])
+  const n = useMemo(() => ({ count, notify }), [count, notify])
+  return <T.Provider value={t}><N.Provider value={n}>{children}</N.Provider></T.Provider>
+}
+--- notes
+- [High] One context carries theme and count — every consumer reads the same `AppContext` value, so any count change re-renders theme-only components · needless re-renders across the app on each notification · split into `ThemeContext` and `NotificationContext` and expose the same `useTheme`/`useNotifications` hooks.
+- [High] `notify` uses a stale closure — `setCount(count+1)` captures `count` from the render · two notifications in the same tick both write the same value and one is lost · use the functional update `setCount(c => c + 1)`.
+- [Medium] Context value is a new object every render — the inline `{ theme, ... }` literal and the fresh `notify` arrow change identity each render · all consumers re-render even if nothing they use changed · memoize each value with `useMemo` and the callback with `useCallback`.
+- [Low] Hooks fail with an unhelpful error outside the provider — destructuring `null` throws a generic TypeError · confusing debugging · check for a missing provider and throw a clear message.
+- Tests: render a theme consumer with a render counter, call `notify()` ten times and assert it never re-renders; call `notify()` three times in one `act` and assert `count === 3`; call a hook outside `Provider` and assert the clear error.
+
+@@@ Profile picture upload
+--- code
+// file: File, img: HTMLImageElement. POST /avatar accepts the raw file.
+// Client checks are only UX. The server MUST repeat them: authenticate and authorize the user,
+// enforce the 2 MiB limit while streaming, detect the type from magic bytes (not the name or
+// Content-Type), fully decode and re-encode the image (strips EXIF and polyglot payloads),
+// bound dimensions, and store it under a server-generated name.
+
+const MAX_BYTES = 2 * 1024 * 1024
+const TYPES = ['image/png', 'image/jpeg']
+const previews = new WeakMap() // img -> current object URL
+
+async function upload(file, img) {
+  try {
+    if (!TYPES.includes(file.type)) throw new Error('Choose a PNG or JPEG image.')
+    if (file.size > MAX_BYTES) throw new Error('The image must be 2 MiB or smaller.')
+
+    const url = URL.createObjectURL(file)
+    const old = previews.get(img)
+    if (old) URL.revokeObjectURL(old)
+    previews.set(img, url)
+    img.src = url
+
+    const res = await fetch('/avatar', {
+      method: 'POST',
+      headers: { 'Content-Type': file.type },
+      body: file,
+    })
+    if (!res.ok) throw new Error('Upload failed (' + res.status + ').')
+    alert('Saved')
+  } catch (err) {
+    alert(err instanceof Error ? err.message : 'Upload failed.')
+  }
+}
+--- short
+const previews = new WeakMap()
+
+async function upload(file, img) {
+  try {
+    if (!['image/png', 'image/jpeg'].includes(file.type)) throw Error('Choose a PNG or JPEG image.')
+    if (file.size > 2 ** 21) throw Error('The image must be 2 MiB or smaller.')
+    URL.revokeObjectURL(previews.get(img))
+    previews.set(img, img.src = URL.createObjectURL(file))
+    const res = await fetch('/avatar', { method: 'POST', headers: { 'Content-Type': file.type }, body: file })
+    if (!res.ok) throw Error('Upload failed (' + res.status + ').')
+    alert('Saved')
+  } catch (e) {
+    alert(e.message)
+  }
+}
+--- notes
+- [High] Validation is only a filename suffix check — `endsWith('jpg')` rejects `.jpeg` and `.png`, accepts `evil.php.jpg`, and has no size limit · wrong files accepted, valid ones silently dropped, oversized uploads · check `file.type` against `image/png`/`image/jpeg` and `file.size <= 2 * 1024 * 1024`, and surface a message.
+- [High] The server is trusted to nothing but must re-validate — client checks are trivially bypassed · malicious or huge payloads, stored XSS, EXIF leakage · server must authenticate and authorize the target user, enforce size while streaming, sniff magic bytes, decode and re-encode the image, bound dimensions and use a generated filename.
+- [Medium] Failures are invisible — the `fetch` result is never checked, so 4xx/5xx still alerts "Saved" and network errors reject unhandled · users believe a failed upload succeeded · check `res.ok` and catch errors to show a message.
+- [Medium] Object URLs leak — each `createObjectURL` is never revoked · memory grows with every selected file · revoke the previous URL when replacing the preview (and when done).
+- Tests: select `a.png` (valid), `a.gif`, a 3 MiB JPEG and `x.jpeg` and check accept/reject messages; mock a 500 and assert no "Saved"; spy on `URL.revokeObjectURL` after two picks; server tests with a renamed `.exe` and a spoofed Content-Type.
+
+@@@ User preferences hook
+--- code
+import { useState, useEffect, useRef, useCallback } from 'react'
+
+function read(key, fallback) {
+  if (typeof window === 'undefined') return fallback
+  try {
+    const raw = window.localStorage.getItem(key)
+    return raw === null ? fallback : JSON.parse(raw) // keeps false, 0 and ''
+  } catch {
+    return fallback // corrupt JSON or storage blocked
+  }
+}
+
+function usePreference(key, fallback) {
+  // First render always uses the fallback so server and client HTML match;
+  // the stored value is read in an effect (and again whenever the key changes).
+  const [state, setState] = useState({ key: null, value: fallback })
+  useEffect(() => {
+    setState({ key, value: read(key, fallback) })
+  }, [key])
+
+  const value = state.key === key ? state.value : fallback
+  const ref = useRef(value)
+  ref.current = value
+
+  // Writes happen only on explicit updates, never on mount or key change,
+  // so the fallback can never overwrite an existing stored preference.
+  const set = useCallback(next => {
+    const v = typeof next === 'function' ? next(ref.current) : next
+    ref.current = v
+    setState({ key, value: v })
+    try {
+      window.localStorage.setItem(key, JSON.stringify(v))
+    } catch {
+      // quota exceeded or private mode: keep the in-memory value
+    }
+  }, [key])
+
+  return [value, set]
+}
+--- short
+import { useState, useEffect, useRef, useCallback } from 'react'
+
+const read = (key, fb) => {
+  try {
+    const raw = window.localStorage.getItem(key)
+    return raw === null ? fb : JSON.parse(raw)
+  } catch {
+    return fb
+  }
+}
+
+function usePreference(key, fallback) {
+  const [s, setS] = useState({ key: null, value: fallback })
+  useEffect(() => setS({ key, value: read(key, fallback) }), [key])
+  const value = s.key === key ? s.value : fallback
+  const ref = useRef(value)
+  ref.current = value
+  const set = useCallback(next => {
+    const v = ref.current = typeof next === 'function' ? next(ref.current) : next
+    setS({ key, value: v })
+    try { window.localStorage.setItem(key, JSON.stringify(v)) } catch {}
+  }, [key])
+  return [value, set]
+}
+--- notes
+- [High] `localStorage` is read during render — on the server it throws a `ReferenceError`, and on the client the first render differs from server HTML · SSR crash or hydration mismatch · start from `fallback` and load the stored value in an effect, with a `typeof window` guard.
+- [High] Mount effect overwrites stored data — the write effect runs on mount and on key change using the previous value · after a key change the old key's value is written to the new key and existing preferences are destroyed · write only from the setter, and re-read when `key` changes.
+- [High] `|| fallback` discards valid falsy values — `false`, `0` and `''` are replaced by the fallback · a saved "off" setting turns back on · check `raw === null` instead of truthiness.
+- [Medium] `JSON.parse` is unguarded — a corrupt value throws during render · the whole component tree crashes · wrap reads in `try/catch` and return the fallback.
+- [Medium] `setItem` is unguarded — quota errors or blocked storage throw inside the effect · uncaught errors and lost state updates · catch write errors and keep the in-memory value.
+- Tests: store `false` and assert it is returned; store `{bad` and assert fallback; mock `setItem` to throw `QuotaExceededError`; switch `key` and assert key B keeps its value and A is untouched; `renderToString` without `window`.
+
+@@@ Optimistic favorites
+--- code
+import { useState, useRef } from 'react'
+// POST /like toggles the current post. PUT /like accepts JSON { liked: boolean }.
+
+function LikeButton({ initialLiked }) {
+  const [liked, setLiked] = useState(initialLiked)
+  const [error, setError] = useState('')
+  const confirmed = useRef(initialLiked) // last state the server acknowledged
+  const desired = useRef(initialLiked)   // what the user currently wants
+  const syncing = useRef(false)
+
+  // One request in flight at a time; rapid toggles coalesce into the latest desired state.
+  async function sync() {
+    if (syncing.current) return
+    syncing.current = true
+    try {
+      while (confirmed.current !== desired.current) {
+        const target = desired.current
+        const res = await fetch('/like', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ liked: target }),
+        })
+        if (!res.ok) throw new Error('HTTP ' + res.status)
+        confirmed.current = target
+      }
+    } catch {
+      desired.current = confirmed.current
+      setLiked(confirmed.current) // roll back to the last confirmed state
+      setError('Could not update your like. Please try again.')
+    } finally {
+      syncing.current = false
+    }
+  }
+
+  function toggle() {
+    const next = !desired.current
+    desired.current = next
+    setLiked(next)
+    setError('')
+    sync()
+  }
+
+  return (
+    <>
+      <button aria-pressed={liked} onClick={toggle}>Like</button>
+      {error && <p role="alert">{error}</p>}
+    </>
+  )
+}
+--- short
+import { useState, useRef } from 'react'
+
+function LikeButton({ initialLiked }) {
+  const [liked, setLiked] = useState(initialLiked)
+  const [error, setError] = useState('')
+  const r = useRef({ ok: initialLiked, want: initialLiked, busy: false })
+
+  async function sync() {
+    const s = r.current
+    if (s.busy) return
+    s.busy = true
+    try {
+      while (s.ok !== s.want) {
+        const liked = s.want
+        const res = await fetch('/like', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ liked }) })
+        if (!res.ok) throw Error()
+        s.ok = liked
+      }
+    } catch {
+      setLiked(s.want = s.ok)
+      setError('Could not update your like. Please try again.')
+    }
+    s.busy = false
+  }
+
+  return <>
+    <button aria-pressed={liked} onClick={() => { setLiked(r.current.want = !r.current.want); setError(''); sync() }}>Like</button>
+    {error && <p role="alert">{error}</p>}
+  </>
+}
+--- notes
+- [High] Toggle endpoint is not idempotent — `POST /like` flips whatever the server has, so retries and concurrent clicks desync client and server · rapid clicks leave the server on a different state than the UI · send the explicit desired state with `PUT /like { liked }`.
+- [High] Rapid toggles race — every click fires its own request and responses can arrive out of order · the final server state may not be the last click · keep one request in flight and coalesce clicks to the latest desired value.
+- [High] Rollback uses a stale closure and ignores HTTP errors — `setLiked(!liked)` in `catch` flips a captured value, and non-2xx responses never throw · wrong rollback and failed requests look successful · check `res.ok` and restore the last server-confirmed state kept in a ref.
+- [Medium] Failure is silent — nothing tells the user the like was reverted · confusing UI flicker · show an accessible `role="alert"` message.
+- Tests: click three times quickly with a slow server and assert the final PUT body equals the last UI state; return 500 and assert rollback to the confirmed value plus the alert; fail the second of two requests and assert rollback to the first confirmed value.
+
+@@@ Report cache
+--- code
+const TTL_MS = 60_000
+
+type Entry = { promise: Promise<unknown>; expiresAt: number }
+const cache = new Map<string, Entry>()
+
+async function report(tenant: string, id: string): Promise<unknown> {
+  // The key includes the tenant so one tenant can never read another tenant's entry.
+  const key = JSON.stringify([tenant, id])
+  const hit = cache.get(key)
+  if (hit && hit.expiresAt > Date.now()) return hit.promise
+
+  const entry: Entry = {
+    // Concurrent callers share this in-flight promise (expiresAt = Infinity until it settles).
+    promise: fetch('/reports/' + encodeURIComponent(tenant) + '/' + encodeURIComponent(id)).then(r => {
+      if (!r.ok) throw new Error('Report request failed: ' + r.status)
+      return r.json()
+    }),
+    expiresAt: Infinity,
+  }
+  cache.set(key, entry)
+  entry.promise.then(
+    () => { entry.expiresAt = Date.now() + TTL_MS }, // TTL starts when the read succeeds
+    () => { if (cache.get(key) === entry) cache.delete(key) }, // never cache failures
+  )
+  return entry.promise
+}
+// The server must still enforce that the caller may read this tenant's report;
+// the client-side key only prevents cross-tenant cache collisions.
+--- short
+type E = { p: Promise<unknown>; exp: number }
+const cache = new Map<string, E>()
+
+function report(tenant: string, id: string): Promise<unknown> {
+  const key = JSON.stringify([tenant, id])
+  const hit = cache.get(key)
+  if (hit && hit.exp > Date.now()) return hit.p
+  const e: E = {
+    p: fetch(`/reports/${encodeURIComponent(tenant)}/${encodeURIComponent(id)}`)
+      .then(r => { if (!r.ok) throw Error('' + r.status); return r.json() }),
+    exp: Infinity,
+  }
+  cache.set(key, e)
+  e.p.then(() => { e.exp = Date.now() + 6e4 }, () => cache.get(key) === e && cache.delete(key))
+  return e.p
+}
+--- notes
+- [Critical] Cache key ignores the tenant — the key is only `id`, so two tenants with the same report id share an entry · one tenant receives another tenant's data · key on both values, e.g. `JSON.stringify([tenant, id])`, and have the server enforce authorization per tenant.
+- [High] Failures are cached — a rejected promise stays in the map, and `r.json()` is called on error responses without an `r.ok` check · one transient error poisons the entry until restart · throw on non-2xx and delete the entry on rejection (only if it is still the same entry).
+- [High] No expiry — entries live forever, so reports go stale and memory grows without bound · users see outdated data · record `expiresAt = now + 60s` when the promise resolves and treat expired entries as misses.
+- [Medium] Path segments are not encoded — `tenant` and `id` are concatenated raw · `../` or `?` can change the requested route · wrap each with `encodeURIComponent`.
+- Tests: call twice concurrently and assert one fetch; same id for tenants A and B gives two fetches; fake timers at 59s hit and 61s miss; 500 then retry fetches again; id `../x` is encoded.
+
+@@@ Live price feed
+--- code
+import { useState, useEffect } from 'react'
+// The market client emits { price, timestamp } for each symbol.
+// off(symbol, listener) removes the registered callback by reference.
+import { feed } from './marketClient'
+
+const MAX_TICKS = 100
+
+function useTicks(symbol) {
+  // Ticks are tagged with their symbol, so a render right after a symbol change
+  // never shows (or appends to) the previous symbol's ticks.
+  const [state, setState] = useState({ symbol, ticks: [] })
+
+  useEffect(() => {
+    const onTick = t =>
+      setState(prev => ({
+        symbol,
+        ticks: [...(prev.symbol === symbol ? prev.ticks : []), t].slice(-MAX_TICKS),
+      }))
+    feed.on(symbol, onTick)
+    return () => feed.off(symbol, onTick) // the same function reference that was registered
+  }, [symbol])
+
+  return state.symbol === symbol ? state.ticks : []
+}
+--- short
+import { useState, useEffect } from 'react'
+import { feed } from './marketClient'
+
+function useTicks(symbol) {
+  const [s, setS] = useState({ symbol, ticks: [] })
+  useEffect(() => {
+    const on = t => setS(p => ({ symbol, ticks: [...(p.symbol === symbol ? p.ticks : []), t].slice(-100) }))
+    feed.on(symbol, on)
+    return () => feed.off(symbol, on)
+  }, [symbol])
+  return s.symbol === symbol ? s.ticks : []
+}
+--- notes
+- [High] Listener is never removed — `off` receives a new arrow function, which is not the registered reference · every symbol change leaves a live listener that keeps appending · register a named `onTick` and pass that same reference to `off` in cleanup.
+- [High] Subscription is stuck on the first symbol — the effect has `[]` dependencies · changing `symbol` never subscribes to the new one · depend on `[symbol]`.
+- [High] Updates use a stale `ticks` closure — `[...ticks, t]` captures the first render's empty array · in bursts each event overwrites the previous and the list never grows past one tick · use a functional update `setState(prev => ...)`.
+- [Medium] State is unbounded and not cleared — ticks accumulate forever and old symbol's ticks persist after a change · memory growth and mixed data across symbols · `slice(-100)` on every update and tag state with its symbol (or reset) so old ticks are never shown.
+- Tests: emit 250 ticks in one `act` and assert exactly the last 100 in order; rerender from `AAPL` to `MSFT` and assert old ticks are gone and `off` received the same function given to `on`; emit on `AAPL` after switching and assert nothing changes.
+
+@@@ File upload queue
+--- code
+async function upload(file, signal) {
+  const res = await fetch('/files', { method: 'POST', body: file, signal })
+  if (!res.ok) throw new Error('Upload failed: ' + res.status)
+  return res.json() // { id, url }
+}
+
+// Resolves to one { status, value | reason } per input file, in input order.
+async function batch(files, signal, limit = 3) {
+  const results = new Array(files.length)
+  let next = 0
+
+  // Each worker pulls the next index only when it is free, so at most `limit` uploads run at once.
+  async function worker() {
+    while (next < files.length && !signal.aborted) {
+      const i = next++
+      try {
+        results[i] = { status: 'fulfilled', value: await upload(files[i], signal) }
+      } catch (reason) {
+        results[i] = { status: 'rejected', reason }
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(limit, files.length) }, worker))
+
+  // Work skipped because of cancellation is reported as aborted.
+  for (let i = 0; i < files.length; i++) {
+    results[i] ??= {
+      status: 'rejected',
+      reason: signal.reason ?? new DOMException('Aborted', 'AbortError'),
+    }
+  }
+  return results
+}
+--- short
+async function upload(file, signal) {
+  const res = await fetch('/files', { method: 'POST', body: file, signal })
+  if (!res.ok) throw Error('Upload failed: ' + res.status)
+  return res.json()
+}
+
+async function batch(files, signal, limit = 3) {
+  const out = []
+  let n = 0
+  const worker = async () => {
+    while (n < files.length && !signal.aborted) {
+      const i = n++
+      out[i] = await upload(files[i], signal).then(
+        value => ({ status: 'fulfilled', value }),
+        reason => ({ status: 'rejected', reason }))
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, files.length) }, worker))
+  return files.map((_, i) => out[i] ?? { status: 'rejected', reason: signal.reason })
+}
+--- notes
+- [High] All uploads start immediately — `files.map(upload)` creates every request at once, so the limit of three is not enforced · bandwidth and server overload with large batches · use a pool of at most three workers that each pull the next file lazily.
+- [High] Cancellation is not propagated — `upload(file)` is called without `signal`, and `signal.aborted` is checked only after everything has started · active requests cannot be aborted and queued work still runs · pass `signal` into `upload` and stop workers from taking new items once aborted.
+- [High] Only the first three results are returned and failures reject the whole call — `slice(0,3)` drops the rest and `Promise.all` rejects on the first error · results are lost and one failure hides all other outcomes · write each outcome to `results[i]` (settled style) and return the full array in input order.
+- [Medium] Result order and skipped items are undefined after abort — holes appear for items never started · callers cannot map results to files · fill skipped slots with an aborted/rejected result.
+- Tests: 10 files with a concurrency counter and assert max 3; make the second file fail and assert results[1] rejected while the others fulfil in order; abort mid-batch and assert in-flight fetches receive abort and queued files never call `fetch`.
+
+@@@ Draft autosave
+--- code
+import { useEffect, useRef, useState, useCallback } from 'react'
+// GET and PUT /docs/:id return an ETag. PUT accepts If-Match and returns 412 on conflict.
+
+function useSave(id, text) {
+  const [state, setState] = useState({ id, status: 'idle' })
+  // Per-document bookkeeping so saves for different docs never share an ETag or a queue.
+  const docs = useRef(new Map()) // id -> { etag, running, queued, unsaved }
+  const pending = useRef(null)   // { id, text } waiting for the debounce
+  const loaded = useRef(null)    // id whose initial text has been seen
+
+  const flush = useCallback(async (docId, body) => {
+    let d = docs.current.get(docId)
+    if (!d) docs.current.set(docId, d = { etag: null, running: false, queued: null, unsaved: null })
+    d.queued = body            // coalesce: the running loop always sends the newest text
+    if (d.running) return
+    d.running = true
+    const url = '/docs/' + encodeURIComponent(docId)
+    let sent = null
+    try {
+      while (d.queued !== null) {
+        sent = d.queued
+        d.queued = null
+        setState({ id: docId, status: 'saving' })
+        if (d.etag === null) {
+          const g = await fetch(url)
+          if (!g.ok) throw new Error('HTTP ' + g.status)
+          d.etag = g.headers.get('ETag')
+        }
+        const res = await fetch(url, {
+          method: 'PUT',
+          headers: { 'If-Match': d.etag, 'Content-Type': 'text/plain' },
+          body: sent,
+        })
+        if (res.status === 412) {
+          d.unsaved = d.queued ?? sent
+          d.queued = null
+          setState({ id: docId, status: 'conflict' })
+          return
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status)
+        d.etag = res.headers.get('ETag')
+        d.unsaved = null
+      }
+      setState({ id: docId, status: 'saved' })
+    } catch {
+      d.unsaved = d.queued ?? sent
+      d.queued = null
+      setState({ id: docId, status: 'error' })
+    } finally {
+      d.running = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (loaded.current !== id) { // first text for this doc is the loaded content, not an edit
+      loaded.current = id
+      pending.current = null
+      return
+    }
+    pending.current = { id, text }
+    const timer = setTimeout(() => { pending.current = null; flush(id, text) }, 500)
+    return () => clearTimeout(timer)
+  }, [id, text, flush])
+
+  // Leaving a document (or unmounting) saves its pending edit to that same document.
+  useEffect(() => () => {
+    const p = pending.current
+    if (p) { pending.current = null; flush(p.id, p.text) }
+  }, [id, flush])
+
+  // After a conflict or failure: re-read the ETag and resend the unsaved text.
+  const retry = useCallback(() => {
+    const d = docs.current.get(id)
+    if (d && d.unsaved !== null) { d.etag = null; flush(id, d.unsaved) }
+  }, [id, flush])
+
+  return { status: state.id === id ? state.status : 'idle', retry }
+}
+--- short
+import { useEffect, useRef, useState, useCallback } from 'react'
+
+function useSave(id, text) {
+  const [st, setSt] = useState({ id, status: 'idle' })
+  const docs = useRef(new Map()), pending = useRef(null), seen = useRef(null)
+
+  const flush = useCallback(async (doc, body) => {
+    let d = docs.current.get(doc)
+    if (!d) docs.current.set(doc, d = { etag: null, run: false, q: null, un: null })
+    d.q = body
+    if (d.run) return
+    d.run = true
+    const url = '/docs/' + encodeURIComponent(doc), set = status => setSt({ id: doc, status })
+    let sent = null
+    try {
+      while (d.q !== null) {
+        sent = d.q; d.q = null
+        set('saving')
+        if (d.etag === null) {
+          const g = await fetch(url)
+          if (!g.ok) throw 0
+          d.etag = g.headers.get('ETag')
+        }
+        const r = await fetch(url, { method: 'PUT', headers: { 'If-Match': d.etag, 'Content-Type': 'text/plain' }, body: sent })
+        if (r.status === 412) { d.un = d.q ?? sent; d.q = null; return set('conflict') }
+        if (!r.ok) throw 0
+        d.etag = r.headers.get('ETag')
+        d.un = null
+      }
+      set('saved')
+    } catch {
+      d.un = d.q ?? sent; d.q = null
+      set('error')
+    } finally {
+      d.run = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (seen.current !== id) { seen.current = id; pending.current = null; return }
+    pending.current = { id, text }
+    const t = setTimeout(() => { pending.current = null; flush(id, text) }, 500)
+    return () => clearTimeout(t)
+  }, [id, text, flush])
+
+  useEffect(() => () => {
+    const p = pending.current
+    if (p) { pending.current = null; flush(p.id, p.text) }
+  }, [id, flush])
+
+  const retry = useCallback(() => {
+    const d = docs.current.get(id)
+    if (d && d.un !== null) { d.etag = null; flush(id, d.un) }
+  }, [id, flush])
+
+  return { status: st.id === id ? st.status : 'idle', retry }
+}
+--- notes
+- [High] Debounce has no cleanup — each keystroke schedules another `setTimeout` that is never cleared · every edit is saved (and after unmount) instead of one write 500ms after typing stops · return `clearTimeout` from the effect.
+- [High] `id` is missing from the dependencies and saves are unordered — the timer can run with the previous document, and overlapping PUTs can finish out of order · edits can be written to the wrong doc or an older draft overwrites a newer one · depend on `[id, text]`, key state per document and serialize/coalesce writes so the newest text is sent last.
+- [High] No optimistic concurrency — PUT has no `If-Match` and the ETag is never stored · another tab or user is silently overwritten · keep the ETag per document, send `If-Match`, and update it from each successful response.
+- [Medium] Conflicts and failures are ignored — `fetch` resolves on 412 and 5xx and nothing is reported · users think the draft is saved · treat 412 as a conflict, other non-2xx as errors, expose `status`, and offer `retry`.
+- [Medium] Switching documents can lose or misroute a pending edit — a cancelled timer drops the old draft, an uncancelled one targets the wrong id · flush the pending text to the old id when leaving it.
+- Tests: fake timers, type 3 times within 500ms and assert one PUT with the last text; switch doc A to B mid-debounce and assert A's text goes to `/docs/A` only; slow first PUT then second and assert the newest ends last; 412 sets `conflict` and `retry` resends.
+
+@@@ Safe checkout
+--- code
+type Cart = { items: { sku: string; qty: number }[] }
+type Receipt = { paymentId: string; amountCents: number }
+// POST /pay accepts an Idempotency-Key header and replays the receipt for the same key.
+
+const MAX_RETRIES = 2
+
+class PaymentRejectedError extends Error {}
+
+// Thrown when we cannot tell whether the customer was charged.
+class PaymentUncertainError extends Error {
+  constructor(readonly idempotencyKey: string) {
+    super('We could not confirm your payment. Please do not pay again; check your order status.')
+  }
+}
+
+// `key` identifies one checkout intent: generate it once when the customer starts checkout,
+// and pass the SAME key on every retry of that checkout. A new checkout gets a new key.
+// The server must bind the key to the cart/amount and reject a reused key with a different body.
+async function pay(cart: Cart, key: string = crypto.randomUUID()): Promise<Receipt> {
+  const body = JSON.stringify(cart)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch('/pay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+        body,
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (res.ok) return (await res.json()) as Receipt
+      // 4xx (except 408/429) is a definitive rejection: retrying cannot help.
+      if (res.status < 500 && res.status !== 408 && res.status !== 429) {
+        throw new PaymentRejectedError('Payment rejected: ' + res.status)
+      }
+    } catch (e) {
+      if (e instanceof PaymentRejectedError) throw e
+      // timeout / network error / bad body: the charge may have happened, retry with the same key
+    }
+    if (attempt >= MAX_RETRIES) throw new PaymentUncertainError(key)
+    await new Promise(r => setTimeout(r, 2 ** attempt * 500 + Math.random() * 250)) // backoff + jitter
+  }
+}
+--- short
+type Cart = { items: { sku: string; qty: number }[] }
+type Receipt = { paymentId: string; amountCents: number }
+
+class PaymentRejectedError extends Error {}
+class PaymentUncertainError extends Error {
+  constructor(readonly key: string) { super('Payment status unknown. Do not pay again; check your order.') }
+}
+
+async function pay(cart: Cart, key: string = crypto.randomUUID()): Promise<Receipt> {
+  for (let n = 0; ; n++) {
+    try {
+      const res = await fetch('/pay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+        body: JSON.stringify(cart),
+        signal: AbortSignal.timeout(1e4),
+      })
+      if (res.ok) return await res.json()
+      if (res.status < 500 && res.status != 408 && res.status != 429) throw new PaymentRejectedError('' + res.status)
+    } catch (e) {
+      if (e instanceof PaymentRejectedError) throw e
+    }
+    if (n >= 2) throw new PaymentUncertainError(key)
+    await new Promise(r => setTimeout(r, 2 ** n * 500 + Math.random() * 250))
+  }
+}
+--- notes
+- [Critical] No idempotency key — the request carries no `Idempotency-Key`, so a retry after a timeout is a brand-new charge · customers are charged twice · create one key per checkout intent and send the same key on every retry.
+- [High] Unbounded immediate retry — `catch` calls `pay(cart)` recursively with no limit or delay, and also retries permanent 4xx errors · retry storm, stack growth, repeated declined cards · allow at most two retries, only for transient failures (network, timeout, 408, 429, 5xx) with exponential backoff and jitter.
+- [High] New checkout and retry are indistinguishable — the key must live with the checkout, not inside each call · pressing Pay for a new order could replay an old receipt, or a retry could create a new charge · generate the key when the checkout starts, reuse it for retries, and have the server reject a reused key with a different cart.
+- [High] Ambiguous outcomes are not surfaced — after the last attempt the failure is rethrown as a plain error · customers retry manually or see "failed" for a payment that may have succeeded · throw a distinct uncertain error, show "confirming payment", and reconcile by querying the payment/order by key before allowing a new attempt.
+- [Medium] No request timeout — a hung `fetch` blocks forever · the UI spins and users double-click · add `AbortSignal.timeout`.
+- Tests: first response times out then succeeds and assert two requests share one key and a single charge; 402 is not retried; three 503s throw `PaymentUncertainError` after exactly three calls; a new checkout gets a different key.
+
+@@@ Inventory synchronization
+--- code
+import { useState, useEffect } from 'react'
+// snapshot(warehouse) returns Promise<{ version, stock }>.
+// stream(warehouse, onDelta, onDisconnect) returns an unsubscribe function.
+// onDelta receives { version, delta }. Versions increase by one per warehouse event.
+import { snapshot, stream } from './inventoryClient'
+
+function useStock(warehouse) {
+  // State is tagged with its warehouse, so stock from another warehouse is never shown.
+  const [state, setState] = useState({ warehouse, stock: null })
+
+  useEffect(() => {
+    let active = true
+    let generation = 0     // invalidates snapshot loads that were superseded
+    let version = null     // null while a snapshot is loading
+    let stock = 0
+    let buffer = []        // deltas that arrive before the snapshot is applied
+    let unsubscribe = null
+    let retryTimer = null
+
+    const publish = () => active && setState({ warehouse, stock })
+
+    function apply(e) {
+      if (e.version <= version) return           // duplicate or already in the snapshot
+      if (e.version !== version + 1) { load(); return } // gap: resync from a fresh snapshot
+      version = e.version
+      stock += e.delta
+      publish()
+    }
+
+    function onDelta(e) {
+      if (!active) return
+      if (version === null) buffer.push(e)
+      else apply(e)
+    }
+
+    async function load() {
+      const gen = ++generation
+      version = null
+      buffer = []
+      try {
+        const s = await snapshot(warehouse)
+        if (!active || gen !== generation) return
+        version = s.version
+        stock = s.stock
+        const queued = buffer.sort((a, b) => a.version - b.version)
+        buffer = []
+        for (const e of queued) {
+          if (gen !== generation) return // a gap during replay started a newer load
+          apply(e)
+        }
+        if (gen === generation) publish()
+      } catch {
+        if (active && gen === generation) retryTimer = setTimeout(load, 1000)
+      }
+    }
+
+    function connect() {
+      if (!active) return
+      if (unsubscribe) unsubscribe()
+      // Subscribe before the snapshot so no event can fall between them.
+      unsubscribe = stream(warehouse, onDelta, connect)
+      load()
+    }
+
+    connect()
+    return () => {
+      active = false
+      generation++
+      clearTimeout(retryTimer)
+      if (unsubscribe) unsubscribe()
+    }
+  }, [warehouse])
+
+  return state.warehouse === warehouse ? state.stock : null // null while loading
+}
+--- short
+import { useState, useEffect } from 'react'
+import { snapshot, stream } from './inventoryClient'
+
+function useStock(warehouse) {
+  const [s, setS] = useState({ warehouse, stock: null })
+  useEffect(() => {
+    let on = true, gen = 0, ver = null, stock = 0, buf = [], unsub, timer
+    const pub = () => on && setS({ warehouse, stock })
+    const apply = e => {
+      if (e.version <= ver) return
+      if (e.version !== ver + 1) return load()
+      ver = e.version
+      stock += e.delta
+      pub()
+    }
+    async function load() {
+      const g = ++gen
+      ver = null
+      buf = []
+      try {
+        const sn = await snapshot(warehouse)
+        if (!on || g !== gen) return
+        ver = sn.version
+        stock = sn.stock
+        const q = buf.sort((a, b) => a.version - b.version)
+        buf = []
+        for (const e of q) {
+          if (g !== gen) return
+          apply(e)
+        }
+        if (g === gen) pub()
+      } catch {
+        if (on && g === gen) timer = setTimeout(load, 1000)
+      }
+    }
+    const connect = () => {
+      if (!on) return
+      unsub?.()
+      unsub = stream(warehouse, e => on && (ver === null ? buf.push(e) : apply(e)), connect)
+      load()
+    }
+    connect()
+    return () => { on = false; gen++; clearTimeout(timer); unsub?.() }
+  }, [warehouse])
+  return s.warehouse === warehouse ? s.stock : null
+}
+--- notes
+- [High] Live deltas race the snapshot — `stream` and `snapshot` are independent and deltas arriving first are lost or applied to `0` · gaps and wrong totals · subscribe first, buffer deltas while the snapshot loads, then drop those with `version <= snapshot.version` and replay the rest in order.
+- [High] Delta handler uses a stale `stock` — `setStock(stock + e.delta)` captures the first render's value (0) · every event overwrites the stock with `delta` alone · keep stock in the effect closure or use a functional update, and apply deltas only in strict `version + 1` order.
+- [High] No version tracking or recovery — duplicates are applied twice, and a missing version is never detected · permanent drift between UI and warehouse · ignore `version <= current`, and on a gap or `onDisconnect` discard state and resync from a new snapshot.
+- [High] No cleanup or warehouse isolation — the unsubscribe function is discarded and late snapshots from an old warehouse still call `setStock` · listener leaks and warehouse A's stock appears under B · return the unsubscribe from cleanup and guard with an `active`/generation check.
+- [Medium] Snapshot errors are unhandled — a rejection leaves the hook loading forever · wrong stock shown silently · catch and retry.
+- Tests: deltas v5,v6 arriving before snapshot v5 apply only v6; duplicate v7 is ignored; a skipped version triggers a second snapshot; switch warehouse with a slow first snapshot and assert the old one is ignored; unmount calls unsubscribe.
+
+@@@ Newsletter Signup Pending State
+--- code
+// actions.ts
+'use server';
+declare const db: {
+  subscribers: { upsert(row: { email: string }, opts: { onConflict: 'email' }): Promise<void> }
+}
+
+export type SubscribeState = { ok: boolean; message: string }
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export async function subscribe(_prev: SubscribeState, formData: FormData): Promise<SubscribeState> {
+  // Client-side type="email" is only a hint; validate everything again on the server.
+  const raw = formData.get('email')
+  if (typeof raw !== 'string') return { ok: false, message: 'Enter a valid email address.' }
+  const email = raw.trim().toLowerCase()
+  if (email.length > 254 || !EMAIL_RE.test(email)) {
+    return { ok: false, message: 'Enter a valid email address.' }
+  }
+  try {
+    // Unique index on subscribers.email + upsert: an existing subscriber never creates a second row.
+    await db.subscribers.upsert({ email }, { onConflict: 'email' })
+  } catch {
+    return { ok: false, message: 'Could not subscribe right now. Please try again.' }
+  }
+  return { ok: true, message: 'Thanks for subscribing!' }
+}
+
+// NewsletterForm.tsx
+'use client';
+import { useActionState, useId } from 'react';
+import { useFormStatus } from 'react-dom';
+import { subscribe as subscribeAction, type SubscribeState as State } from './actions';
+
+// useFormStatus reads the status of its PARENT <form>, so it must live in a child component.
+function SubmitButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" disabled={pending}>
+      {pending ? 'Subscribing…' : 'Subscribe'}
+    </button>
+  );
+}
+
+export function NewsletterForm() {
+  const inputId = useId();
+  const [state, formAction] = useActionState(subscribeAction, { ok: false, message: '' } as State);
+
+  return (
+    <form action={formAction}>
+      <label htmlFor={inputId}>Email address</label>
+      <input id={inputId} type="email" name="email" required autoComplete="email" placeholder="you@example.com" />
+      <SubmitButton />
+      {state.message && <p role={state.ok ? 'status' : 'alert'}>{state.message}</p>}
+    </form>
+  );
+}
+--- short
+// actions.ts
+'use server';
+declare const db: { subscribers: { upsert(row: { email: string }, opts: { onConflict: 'email' }): Promise<void> } }
+export type SubscribeState = { ok: boolean; message: string }
+
+export async function subscribe(_: SubscribeState, fd: FormData): Promise<SubscribeState> {
+  const raw = fd.get('email')
+  const email = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, message: 'Enter a valid email address.' }
+  try {
+    await db.subscribers.upsert({ email }, { onConflict: 'email' })
+  } catch {
+    return { ok: false, message: 'Could not subscribe. Try again.' }
+  }
+  return { ok: true, message: 'Thanks for subscribing!' }
+}
+
+// NewsletterForm.tsx
+'use client';
+import { useActionState, useId } from 'react';
+import { useFormStatus } from 'react-dom';
+import { subscribe as subscribeAction, type SubscribeState as State } from './actions';
+
+function SubmitButton() {
+  const { pending } = useFormStatus();
+  return <button disabled={pending}>{pending ? 'Subscribing…' : 'Subscribe'}</button>;
+}
+
+export function NewsletterForm() {
+  const id = useId();
+  const [s, action] = useActionState(subscribeAction, { ok: false, message: '' } as State);
+  return (
+    <form action={action}>
+      <label htmlFor={id}>Email address</label>
+      <input id={id} type="email" name="email" required autoComplete="email" />
+      <SubmitButton />
+      {s.message && <p role={s.ok ? 'status' : 'alert'}>{s.message}</p>}
+    </form>
+  );
+}
+--- notes
+- [High] `useFormStatus` is called in the form component itself — it only reports the status of a parent `<form>`, so `pending` is always `false` · the button is never disabled and double submits are possible · move the button into a child `SubmitButton` rendered inside the form.
+- [High] The server action trusts its input — `formData.get('email') as string` can be null or a File, and `type="email"` is client-only · malformed or malicious values reach the database · check `typeof`, trim, lowercase, validate format and length on the server.
+- [High] Duplicate subscribers — `insert` runs for any address, and case or whitespace variants differ · multiple rows for one person and repeated mailings · normalize first and use a unique index with `upsert`/`ON CONFLICT DO NOTHING`.
+- [Medium] Errors are thrown and nothing is reported — a validation or DB failure crashes the action and the user gets no feedback · poor UX and error boundaries firing · return `{ ok, message }` through `useActionState` and render it with `role="alert"`/`status`.
+- [Medium] Input has no accessible name — only a `placeholder`, which is not a label · screen reader users cannot identify the field · add a `<label htmlFor>` bound with `useId`.
+- Tests: submit `" A@B.com "` twice and assert one row `a@b.com`; submit `not-an-email` and assert the error message; with a delayed action assert the button is disabled and shows "Subscribing…"; `getByLabelText('Email address')` finds the input.
+
+@@@ Coupon Redeem Action
+--- code
+'use client';
+import { useActionState } from 'react';
+import { redeemCoupon } from './actions';
+
+type State = { error?: string; discount?: number; code?: string };
+
+// useActionState calls the action as (prevState, formData).
+async function redeem(_prev: State, formData: FormData): Promise<State> {
+  const code = String(formData.get('code') ?? '').trim().toUpperCase();
+  try {
+    const res = await redeemCoupon(code);
+    if (!res.ok) return { error: 'Invalid code', code };
+    return { discount: res.discount, code };
+  } catch {
+    return { error: 'Network error. Please try again.', code };
+  }
+}
+
+export function CouponForm() {
+  const [state, formAction, isPending] = useActionState(redeem, {} as State);
+
+  return (
+    <form action={formAction}>
+      <label htmlFor="code">Coupon code</label>
+      {/* The form resets after the action, so the typed code is restored from state. */}
+      <input id="code" name="code" defaultValue={state.code} />
+      <button type="submit" disabled={isPending}>Apply</button>
+      {state.error && <p className="error" role="alert">{state.error}</p>}
+      {state.discount !== undefined && <p role="status">Saved {state.discount}%</p>}
+    </form>
+  );
+}
+--- short
+'use client';
+import { useActionState } from 'react';
+import { redeemCoupon } from './actions';
+
+type State = { error?: string; discount?: number; code?: string };
+
+async function redeem(_: State, fd: FormData): Promise<State> {
+  const code = String(fd.get('code') ?? '').trim().toUpperCase();
+  try {
+    const res = await redeemCoupon(code);
+    return res.ok ? { discount: res.discount, code } : { error: 'Invalid code', code };
+  } catch {
+    return { error: 'Network error. Please try again.', code };
+  }
+}
+
+export function CouponForm() {
+  const [s, action, pending] = useActionState(redeem, {} as State);
+  return (
+    <form action={action}>
+      <label htmlFor="code">Coupon code</label>
+      <input id="code" name="code" defaultValue={s.code} />
+      <button disabled={pending}>Apply</button>
+      {s.error && <p className="error" role="alert">{s.error}</p>}
+      {s.discount !== undefined && <p role="status">Saved {s.discount}%</p>}
+    </form>
+  );
+}
+--- notes
+- [High] Action arguments are swapped — `useActionState` calls the action as `(prevState, formData)`, but `redeem` takes `(formData, prev)`, so `formData.get` throws on the state object · every submit crashes · change the signature to `(prev, formData)`.
+- [High] Network failures are unhandled — `redeemCoupon` can reject and nothing catches it · the action throws and the user sees no useful message · wrap in `try/catch` and return an error state.
+- [Medium] No pending state — the Apply button is never disabled, though `useActionState` returns `isPending` as the third value · double submits can redeem or fail twice · destructure `isPending` and use it for `disabled`.
+- [Medium] Typed code is lost — uncontrolled form fields are reset after the action completes · users must retype a code after a typo · return the code in state and use it as `defaultValue` (or use a controlled input).
+- [Medium] Error is not announced — the `<p className="error">` is just inserted · screen readers do not hear it · add `role="alert"` (and `role="status"` for success).
+- [Low] `state.discount &&` renders `0` for a 0% discount — a falsy number is rendered as text · stray "0" in the UI · compare with `!== undefined`.
+- Tests: submit a rejected code and assert the alert and that the input still holds the value; mock a network rejection; with a slow promise assert the button is disabled; discount `0` shows "Saved 0%" with no stray digit.
+
+@@@ Gallery Ref Registry
+--- code
+import { useRef, type Ref } from 'react';
+
+type Photo = { id: string; url: string; alt: string };
+
+// React 19: ref is a regular prop, forwardRef is no longer needed.
+// tabIndex=-1 makes the image focusable programmatically without adding a tab stop.
+function Thumb({ photo, ref }: { photo: Photo; ref?: Ref<HTMLImageElement> }) {
+  return <img ref={ref} src={photo.url} alt={photo.alt} tabIndex={-1} />;
+}
+
+export function Gallery({ photos, activeId }: { photos: Photo[]; activeId: string }) {
+  const nodes = useRef(new Map<string, HTMLImageElement>());
+
+  function scrollToActive() {
+    const el = nodes.current.get(activeId);
+    if (!el) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+    el.focus({ preventScroll: true }); // scrolling is already handled above
+  }
+
+  return (
+    <div>
+      <button onClick={scrollToActive}>Jump to selected</button>
+      {photos.map(p => (
+        <Thumb
+          key={p.id}
+          photo={p}
+          ref={el => {
+            // Block body: returning the Map would be treated as a cleanup function in React 19.
+            if (!el) return;
+            nodes.current.set(p.id, el);
+            return () => {
+              nodes.current.delete(p.id); // unmounted thumbnails leave the registry
+            };
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+--- short
+import { useRef, type Ref } from 'react';
+
+type Photo = { id: string; url: string; alt: string };
+
+function Thumb({ photo, ref }: { photo: Photo; ref?: Ref<HTMLImageElement> }) {
+  return <img ref={ref} src={photo.url} alt={photo.alt} tabIndex={-1} />;
+}
+
+export function Gallery({ photos, activeId }: { photos: Photo[]; activeId: string }) {
+  const nodes = useRef(new Map<string, HTMLImageElement>());
+
+  function jump() {
+    const el = nodes.current.get(activeId);
+    if (!el) return;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'nearest' });
+    el.focus({ preventScroll: true });
+  }
+
+  return (
+    <div>
+      <button onClick={jump}>Jump to selected</button>
+      {photos.map(p => (
+        <Thumb key={p.id} photo={p} ref={el => {
+          if (!el) return;
+          nodes.current.set(p.id, el);
+          return () => { nodes.current.delete(p.id); };
+        }} />
+      ))}
+    </div>
+  );
+}
+--- notes
+- [High] The ref callback returns the Map — `el => nodes.current.set(...)` has an implicit return, and React 19 treats a returned value as a cleanup function · it throws on unmount and `@types/react` 19 rejects it · use a block body and return an explicit cleanup.
+- [High] Registry entries are never deleted — removed or filtered-out thumbnails stay in the Map as detached nodes · memory leak and Jump may target a node that is no longer in the DOM · return `() => nodes.current.delete(p.id)` from the ref callback so only mounted nodes remain.
+- [Medium] `el!` hides the null case — a non-null assertion stores `null` or crashes if the ref fires with `null` · type-unsafe registry · handle `null` explicitly (or rely on React 19 cleanup refs).
+- [Medium] Jump scrolls but does not move focus — keyboard and screen reader users stay where they were · inaccessible navigation · make the target focusable (`tabIndex={-1}`) and call `focus({ preventScroll: true })`.
+- [Medium] Reduced-motion preference is ignored — `behavior: 'smooth'` is hard-coded · motion-sensitive users get animation · read `matchMedia('(prefers-reduced-motion: reduce)')` and use `'auto'`.
+- [Low] `forwardRef` is unnecessary — React 19 passes `ref` as a prop · extra wrapper and deprecated API · accept `ref` in the props.
+- Tests: add, filter out and re-add thumbnails and assert Map size equals mounted count; click Jump and assert `document.activeElement` is the active image; with reduced motion mocked assert `scrollIntoView` gets `behavior: 'auto'`; unmounting causes no errors.
+
+@@@ Accessible Radio Group IDs
+--- code
+import { test, expect } from '@jest/globals'
+import '@testing-library/jest-dom'
+import { render, screen } from '@testing-library/react'
+
+import { useId } from 'react';
+
+type Option = { value: string; label: string };
+type Props = { legend: string; name: string; options: Option[]; hint?: string };
+
+export function RadioGroup({ legend, name, options, hint }: Props) {
+  // One useId call per component instance, at the top level (Rules of Hooks);
+  // every other id is derived from it, so ids are unique per instance and SSR-stable.
+  const baseId = useId();
+  const hintId = hint ? `${baseId}-hint` : undefined;
+
+  return (
+    <fieldset>
+      <legend>{legend}</legend>
+      {hint && <p id={hintId}>{hint}</p>}
+      {options.map(opt => {
+        const id = `${baseId}-${opt.value}`;
+        return (
+          <div key={opt.value}>
+            <input type="radio" id={id} name={name} value={opt.value} aria-describedby={hintId} />
+            <label htmlFor={id}>{opt.label}</label>
+          </div>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+// RadioGroup.test.tsx
+// Query by accessible name / description, never by the generated id format (it changed in React 19.2).
+test('labels are wired', () => {
+  render(<RadioGroup legend="Plan" name="plan" options={[{ value: 'pro', label: 'Pro' }]} />);
+  expect(screen.getByRole('radio', { name: 'Pro' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Pro')).not.toHaveAttribute('aria-describedby');
+});
+
+test('hint is linked and ids are unique across instances', () => {
+  const options = [{ value: 'pro', label: 'Pro' }];
+  render(
+    <>
+      <RadioGroup legend="A" name="a" options={options} hint="Billed monthly" />
+      <RadioGroup legend="B" name="b" options={options} hint="Billed yearly" />
+    </>
+  );
+  const [first, second] = screen.getAllByRole('radio', { name: 'Pro' });
+  expect(first).toHaveAccessibleDescription('Billed monthly');
+  expect(second).toHaveAccessibleDescription('Billed yearly');
+  expect(first.id).not.toBe(second.id);
+});
+--- short
+import { test, expect } from '@jest/globals'
+import '@testing-library/jest-dom'
+import { render, screen } from '@testing-library/react'
+import { useId } from 'react';
+
+type Option = { value: string; label: string };
+type Props = { legend: string; name: string; options: Option[]; hint?: string };
+
+export function RadioGroup({ legend, name, options, hint }: Props) {
+  const base = useId(), hintId = hint ? base + '-hint' : undefined;
+  return (
+    <fieldset>
+      <legend>{legend}</legend>
+      {hint && <p id={hintId}>{hint}</p>}
+      {options.map(o => (
+        <div key={o.value}>
+          <input type="radio" id={`${base}-${o.value}`} name={name} value={o.value} aria-describedby={hintId} />
+          <label htmlFor={`${base}-${o.value}`}>{o.label}</label>
+        </div>
+      ))}
+    </fieldset>
+  );
+}
+
+test('labels and hints are wired per instance', () => {
+  const options = [{ value: 'pro', label: 'Pro' }];
+  render(<><RadioGroup legend="A" name="a" options={options} hint="Monthly" /><RadioGroup legend="B" name="b" options={options} hint="Yearly" /></>);
+  const [a, b] = screen.getAllByRole('radio', { name: 'Pro' });
+  expect(a).toHaveAccessibleDescription('Monthly');
+  expect(b).toHaveAccessibleDescription('Yearly');
+  expect(a.id).not.toBe(b.id);
+});
+--- notes
+- [High] `useId` is called inside `options.map` — the hook runs a variable number of times, which breaks the Rules of Hooks when `options` changes · React errors or mismatched state on re-render · call `useId` once at the top and derive option ids as `${baseId}-${opt.value}`.
+- [High] Hard-coded `id="hint"` — the group is reused on one page, so ids collide and every radio points at the first hint · wrong or missing descriptions for assistive tech · derive `hintId` from the instance `useId`.
+- [Medium] `aria-describedby="hint"` is always set — it references a missing element when there is no hint · invalid ARIA · set `aria-describedby` only when `hint` exists.
+- [Medium] The generated id is used as the list `key` — it is not stable data and changes identity semantics · needless remounts and lost focus · key by `opt.value`.
+- [Medium] The test hard-codes `:r1:` — the `useId` format is an implementation detail and changed to `_r_` style in React 19.2 · the test breaks on a minor upgrade · query with `getByRole('radio', { name })` / `getByLabelText` and `toHaveAccessibleDescription`.
+- Tests: render two groups with hints and assert distinct ids and correct descriptions; render without `hint` and assert no `aria-describedby`; rerender with a different options count and assert no hook error; `renderToString` plus hydrate shows no id mismatch warning.
