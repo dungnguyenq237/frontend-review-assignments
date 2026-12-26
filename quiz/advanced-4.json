@@ -7,16 +7,16 @@
    "type": "multi",
    "topic": "frontend-essentials",
    "q": {
-    "vi": "Những request cross-origin nào bắt buộc kích hoạt CORS preflight (request `OPTIONS`) trước? Chọn tất cả đáp án đúng. (Select all that apply.)",
+    "vi": "Những request cross-origin nào bắt buộc kích hoạt CORS preflight (request `OPTIONS`) trước? Chọn tất cả đáp án đúng.",
     "en": "Which cross-origin requests trigger a CORS preflight (an `OPTIONS` request) first? Select all that apply."
    },
    "options": [
     {
-     "vi": "`GET` đơn giản, không thêm header tùy chỉnh",
+     "vi": "`GET` đơn giản, không thêm custom header",
      "en": "A plain `GET` with no custom headers"
     },
     {
-     "vi": "`PUT` với thân JSON",
+     "vi": "`PUT` với JSON body",
      "en": "A `PUT` with a JSON body"
     },
     {
@@ -38,7 +38,7 @@
     4
    ],
    "explain": {
-    "vi": "Request 'đơn giản' (GET/HEAD/POST, chỉ header an toàn và Content-Type là form, multipart hoặc text) không cần preflight. `PUT`, header như `Authorization`, hoặc `Content-Type: application/json` làm request thành 'không đơn giản' nên trình duyệt hỏi server bằng `OPTIONS` trước và chỉ gửi request thật nếu được cho phép.",
+    "vi": "Request 'simple' (GET/HEAD/POST, chỉ header an toàn và Content-Type là form, multipart hoặc text) không cần preflight. `PUT`, header như `Authorization`, hoặc `Content-Type: application/json` làm request thành 'non-simple' nên browser hỏi server bằng `OPTIONS` trước và chỉ gửi request thật nếu được cho phép.",
     "en": "'Simple' requests (GET/HEAD/POST, only safe headers, and a form, multipart or text Content-Type) need no preflight. A `PUT`, a header such as `Authorization`, or `Content-Type: application/json` makes the request non-simple, so the browser asks the server with `OPTIONS` first and only sends the real request if it is allowed."
    }
   },
@@ -51,7 +51,7 @@
    },
    "options": [
     {
-     "vi": "Tạo ra state cục bộ tự động được chia sẻ giữa mọi component",
+     "vi": "Tạo ra local state tự động được chia sẻ giữa mọi component",
      "en": "Create local state that is automatically shared between all components"
     },
     {
@@ -59,11 +59,11 @@
      "en": "Replace `useEffect` for fetching data from the server"
     },
     {
-     "vi": "Cho phép React đọc một store bên ngoài một cách nhất quán trong concurrent rendering, tránh hiện tượng tearing",
+     "vi": "Cho phép React đọc một external store một cách consistent trong concurrent rendering, tránh hiện tượng tearing",
      "en": "Let React read an external store consistently during concurrent rendering, avoiding tearing"
     },
     {
-     "vi": "Chỉ dùng để đồng bộ dữ liệu trong lúc server-side rendering",
+     "vi": "Chỉ dùng để sync data trong lúc server-side rendering",
      "en": "Exist only to sync data during server-side rendering"
     }
    ],
@@ -71,7 +71,7 @@
     2
    ],
    "explain": {
-    "vi": "Store ngoài React (Redux, Zustand, `window.matchMedia`...) có thể đổi giữa các lần render bị chia nhỏ, khiến các phần của UI hiển thị giá trị khác nhau (tearing). `useSyncExternalStore` yêu cầu `subscribe` và `getSnapshot` để React luôn lấy cùng một snapshot và render lại đồng bộ nếu cần. Nó không dùng để fetch dữ liệu và hoạt động cả ở client lẫn SSR (qua `getServerSnapshot`).",
+    "vi": "Store ngoài React (Redux, Zustand, `window.matchMedia`...) có thể đổi giữa các lần render bị chia nhỏ (time-sliced), khiến các phần của UI hiển thị giá trị khác nhau (tearing). `useSyncExternalStore` yêu cầu `subscribe` và `getSnapshot` để React luôn lấy cùng một snapshot và re-render synchronously nếu cần. Nó không dùng để fetch dữ liệu và hoạt động cả ở client lẫn SSR (qua `getServerSnapshot`).",
     "en": "Stores outside React (Redux, Zustand, `window.matchMedia`...) can change between chunks of an interruptible render, making parts of the UI show different values (tearing). `useSyncExternalStore` takes `subscribe` and `getSnapshot` so React always reads one consistent snapshot and re-renders synchronously when needed. It is not for data fetching, and it works on both client and SSR (via `getServerSnapshot`)."
    }
   },
@@ -79,7 +79,7 @@
    "type": "tf",
    "topic": "nextjs",
    "q": {
-    "vi": "Trong App Router, `layout.tsx` dùng chung được render lại và mount lại ở mỗi lần điều hướng giữa các trang con, nên state phía client của nó bị mất.",
+    "vi": "Trong App Router, `layout.tsx` dùng chung được re-render và re-mount ở mỗi lần navigate giữa các page con, nên state phía client của nó bị mất.",
     "en": "In the App Router, a shared `layout.tsx` is re-rendered and remounted on every navigation between its child pages, so its client-side state is lost."
    },
    "options": [
@@ -96,7 +96,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. Layout được giữ nguyên khi điều hướng giữa các trang con: không mount lại, state được giữ và nó không bị render lại không cần thiết. Muốn phần tử được tạo mới ở mỗi lần điều hướng (reset state, chạy lại effect) thì dùng `template.tsx`.",
+    "vi": "Sai. Layout được preserve khi navigate giữa các page con: không re-mount, state được giữ và nó không bị re-render không cần thiết. Muốn element được tạo mới ở mỗi lần navigate (reset state, chạy lại effect) thì dùng `template.tsx`.",
     "en": "False. Layouts are preserved while navigating between child pages: they do not remount, their state is kept and they are not needlessly re-rendered. If you want a fresh instance on every navigation (to reset state or re-run effects), use `template.tsx`."
    }
   },
@@ -109,15 +109,15 @@
    },
    "options": [
     {
-     "vi": "Bundler có thể loại bỏ các import chỉ dùng để tạo hiệu ứng phụ (CSS, polyfill) khi không có export nào được dùng",
+     "vi": "Bundler có thể loại bỏ các import chỉ dùng để tạo side effect (CSS, polyfill) khi không có export nào được dùng",
      "en": "The bundler may drop imports that exist only for side effects (CSS, polyfills) when none of their exports are used"
     },
     {
-     "vi": "Build thất bại ngay với lỗi cú pháp",
+     "vi": "Build thất bại ngay với syntax error",
      "en": "The build fails immediately with a syntax error"
     },
     {
-     "vi": "Tree shaking bị tắt hoàn toàn cho package đó",
+     "vi": "Tree-shaking bị tắt hoàn toàn cho package đó",
      "en": "Tree shaking is completely disabled for that package"
     },
     {
@@ -129,7 +129,7 @@
     0
    ],
    "explain": {
-    "vi": "`\"sideEffects\": false` hứa với bundler rằng việc import module không làm gì ngoài việc cung cấp export, nên module chỉ được import để lấy hiệu ứng có thể bị cắt bỏ. Nếu lời hứa sai, CSS hoặc polyfill biến mất âm thầm (thường chỉ ở bản production). Cách đúng là liệt kê các file có hiệu ứng phụ dưới dạng mảng, ví dụ `[\"*.css\"]`.",
+    "vi": "`\"sideEffects\": false` hứa với bundler rằng việc import module không làm gì ngoài việc cung cấp export, nên module chỉ được import để lấy side effect có thể bị cắt bỏ (tree-shake). Nếu lời hứa sai, CSS hoặc polyfill biến mất âm thầm (thường chỉ ở bản production). Cách đúng là liệt kê các file có side effect dưới dạng array, ví dụ `[\"*.css\"]`.",
     "en": "`\"sideEffects\": false` promises the bundler that importing a module does nothing except provide exports, so modules imported only for their effects may be pruned. If the promise is false, CSS or polyfills silently vanish (often only in production). The correct approach is listing the files that do have effects as an array, for example `[\"*.css\"]`."
    }
   },
@@ -163,7 +163,7 @@
     2
    ],
    "explain": {
-    "vi": "Với khai báo thông thường, style không thuộc layer nào luôn thắng mọi style trong layer, bất kể specificity. Vì vậy `p { color: blue }` thắng cả `p#x` (đỏ) lẫn layer `theme` (xanh lá). Specificity và thứ tự layer chỉ quyết định khi so sánh các khai báo trong cùng nhóm layer.",
+    "vi": "Với declaration thông thường, style không thuộc layer nào (unlayered) luôn thắng mọi style trong layer, bất kể specificity. Vì vậy `p { color: blue }` thắng cả `p#x` (đỏ) lẫn layer `theme` (xanh lá). Specificity và thứ tự layer chỉ quyết định khi so sánh các declaration trong cùng nhóm layer.",
     "en": "For normal declarations, unlayered styles always beat styles inside any layer, regardless of specificity. So `p { color: blue }` beats both `p#x` (red) and the `theme` layer (green). Specificity and layer order only decide between declarations that are within layers."
    }
   },
@@ -171,21 +171,21 @@
    "type": "bug",
    "topic": "nextjs",
    "q": {
-    "vi": "Trang này báo lỗi vì truyền một hàm cho Client Component. Cách sửa đúng là gì?",
+    "vi": "Trang này báo lỗi vì truyền một function cho Client Component. Cách sửa đúng là gì?",
     "en": "This page errors because a function is passed to a Client Component. What is the correct fix?"
    },
    "code": "// app/page.tsx (Server Component)\nimport SaveButton from './SaveButton';\n\nexport default function Page() {\n  function onSave() {\n    console.log('saved');\n  }\n  return <SaveButton onSave={onSave} />;\n}\n\n// app/SaveButton.tsx\n'use client';\nexport default function SaveButton({ onSave }) {\n  return <button onClick={onSave}>Save</button>;\n}",
    "options": [
     {
-     "vi": "Props đi qua ranh giới Server sang Client phải serialize được; chuyển handler vào Client Component, hoặc biến nó thành Server Action với `'use server'`",
+     "vi": "Props đi qua boundary Server sang Client phải serializable; chuyển handler vào Client Component, hoặc biến nó thành Server Action với `'use server'`",
      "en": "Props crossing the Server-to-Client boundary must be serializable; move the handler into the Client Component, or turn it into a Server Action with `'use server'`"
     },
     {
-     "vi": "Đánh dấu `onSave` là `async`, vì hàm bất đồng bộ được phép serialize",
+     "vi": "Đánh dấu `onSave` là `async`, vì async function được phép serialize",
      "en": "Mark `onSave` as `async`, because async functions are allowed to be serialized"
     },
     {
-     "vi": "Bọc `SaveButton` bằng `React.memo` để React giữ tham chiếu hàm",
+     "vi": "Bọc `SaveButton` bằng `React.memo` để React giữ function reference",
      "en": "Wrap `SaveButton` in `React.memo` so React keeps the function reference"
     },
     {
@@ -197,7 +197,7 @@
     0
    ],
    "explain": {
-    "vi": "Dữ liệu từ Server Component sang Client Component được serialize vào RSC payload, và hàm thông thường không serialize được. Hai hướng sửa hợp lệ: đặt handler trong Client Component, hoặc dùng Server Action (hàm `async` có `'use server'`) vì Next.js truyền nó như một tham chiếu. `async` đơn thuần, `React.memo` và `eval` không giải quyết được vấn đề, và `eval` còn nguy hiểm.",
+    "vi": "Dữ liệu từ Server Component sang Client Component được serialize vào RSC payload, và function thông thường không serialize được. Hai hướng sửa hợp lệ: đặt handler trong Client Component, hoặc dùng Server Action (`async` function có `'use server'`) vì Next.js truyền nó như một reference. `async` đơn thuần, `React.memo` và `eval` không giải quyết được vấn đề, và `eval` còn nguy hiểm.",
     "en": "Data passed from a Server Component to a Client Component is serialized into the RSC payload, and plain functions are not serializable. Two valid fixes exist: put the handler in the Client Component, or use a Server Action (an `async` function with `'use server'`), which Next.js passes as a reference. Plain `async`, `React.memo` and `eval` do not solve it, and `eval` is dangerous."
    }
   },
@@ -205,24 +205,24 @@
    "type": "single",
    "topic": "react",
    "q": {
-    "vi": "Người dùng đang gõ vào ô tìm kiếm trong lúc React đang render một cập nhật được bọc bằng `startTransition`. Điều gì xảy ra?",
+    "vi": "Người dùng đang gõ vào ô search trong lúc React đang render một update được bọc bằng `startTransition`. Điều gì xảy ra?",
     "en": "The user types into a search box while React is rendering an update wrapped in `startTransition`. What happens?"
    },
    "options": [
     {
-     "vi": "Render của transition có thể bị ngắt; React xử lý cập nhật gõ phím (khẩn cấp) trước rồi render lại transition với state mới",
+     "vi": "Render của transition có thể bị interrupt; React xử lý update gõ phím (urgent) trước rồi re-render transition với state mới",
      "en": "The transition render can be interrupted; React handles the keystroke (urgent) update first and then restarts the transition with the new state"
     },
     {
-     "vi": "Cập nhật gõ phím phải đợi transition render xong mới được xử lý",
+     "vi": "Update gõ phím phải đợi transition render xong mới được xử lý",
      "en": "The keystroke update must wait until the transition render finishes"
     },
     {
-     "vi": "Transition bị hủy vĩnh viễn và kết quả của nó không bao giờ được áp dụng",
+     "vi": "Transition bị cancel vĩnh viễn và kết quả của nó không bao giờ được apply",
      "en": "The transition is cancelled permanently and its result is never applied"
     },
     {
-     "vi": "React chạy hai render song song trên hai luồng riêng",
+     "vi": "React chạy hai render song song trên hai thread riêng",
      "en": "React runs both renders in parallel on separate threads"
     }
    ],
@@ -230,7 +230,7 @@
     0
    ],
    "explain": {
-    "vi": "Với concurrent rendering, cập nhật trong transition có độ ưu tiên thấp và render của nó có thể bị tạm dừng hoặc bỏ dở khi có cập nhật khẩn cấp; React xử lý input trước rồi chạy lại transition. JavaScript vẫn đơn luồng, nên không có render song song, và transition không bị hủy vĩnh viễn.",
+    "vi": "Với concurrent rendering, update trong transition có priority thấp và render của nó có thể bị pause hoặc bỏ dở khi có update urgent; React xử lý input trước rồi chạy lại transition. JavaScript vẫn single-thread, nên không có render song song, và transition không bị cancel vĩnh viễn.",
     "en": "With concurrent rendering, updates inside a transition have low priority and their render can be paused or discarded when an urgent update arrives; React handles the input first and then re-runs the transition. JavaScript is still single-threaded, so nothing renders in parallel, and the transition is not cancelled for good."
    }
   },
@@ -238,7 +238,7 @@
    "type": "multi",
    "topic": "micro-frontend",
    "q": {
-    "vi": "Những vấn đề nào có thể xảy ra khi hai ứng dụng Module Federation mỗi bên tải một bản `react` riêng thay vì dùng chung singleton? Chọn tất cả đáp án đúng. (Select all that apply.)",
+    "vi": "Những vấn đề nào có thể xảy ra khi hai app Module Federation mỗi bên tải một bản `react` riêng thay vì dùng chung singleton? Chọn tất cả đáp án đúng.",
     "en": "Which problems can occur when two Module Federation apps each load their own copy of `react` instead of sharing a singleton? Select all that apply."
    },
    "options": [
@@ -251,7 +251,7 @@
      "en": "`Invalid hook call` errors when a component from one React copy is rendered by the other"
     },
     {
-     "vi": "Mã React bị tải trùng làm tăng dung lượng tải và bộ nhớ",
+     "vi": "Code React bị load trùng làm tăng bundle size và memory",
      "en": "Duplicate React code inflates download size and memory"
     },
     {
@@ -259,7 +259,7 @@
      "en": "State in a Context from one copy is not visible to components using the other copy"
     },
     {
-     "vi": "TypeScript không còn kiểm tra kiểu được các module remote",
+     "vi": "TypeScript không còn type check được các module remote",
      "en": "TypeScript can no longer type-check the remote modules"
     }
    ],
@@ -269,7 +269,7 @@
     3
    ],
    "explain": {
-    "vi": "Hook dựa vào dispatcher nội bộ của đúng bản React đang render, nên trộn hai bản gây `Invalid hook call` và Context không liên thông. Bản trùng còn làm tăng kích thước. Vì vậy `react` và `react-dom` nên khai báo `shared` với `singleton: true`. CORS và kiểu TypeScript là vấn đề khác, không do bản React trùng gây ra.",
+    "vi": "Hook dựa vào internal dispatcher của đúng bản React đang render, nên trộn hai bản gây `Invalid hook call` và Context không liên thông. Bản trùng còn làm tăng bundle size. Vì vậy `react` và `react-dom` nên khai báo `shared` với `singleton: true`. CORS và type TypeScript là vấn đề khác, không do bản React trùng gây ra.",
     "en": "Hooks rely on the internal dispatcher of the React copy that is rendering, so mixing two copies causes `Invalid hook call` and disconnected Context. Duplicates also grow the payload. That is why `react` and `react-dom` should be declared `shared` with `singleton: true`. CORS and TypeScript typing are separate concerns not caused by duplicate React copies."
    }
   },
@@ -303,7 +303,7 @@
     3
    ],
    "explain": {
-    "vi": "Phần đồng bộ chạy trước: `a()` in `1`, gọi `b()` in `3`, rồi gặp `await` nên tạm dừng; sau đó `6` được in. Phần tiếp theo của `a` đã được xếp vào hàng đợi microtask trước callback `.then`, nên `2` rồi `5`. Cuối cùng macrotask `setTimeout` in `4`. Microtask luôn xong trước timer, và thứ tự trong hàng đợi là FIFO.",
+    "vi": "Phần synchronous chạy trước: `a()` in `1`, gọi `b()` in `3`, rồi gặp `await` nên pause; sau đó `6` được in. Phần continuation của `a` đã được enqueue vào microtask queue trước callback `.then`, nên `2` rồi `5`. Cuối cùng macrotask `setTimeout` in `4`. Microtask luôn chạy xong trước timer, và thứ tự trong queue là FIFO.",
     "en": "The synchronous part runs first: `a()` logs `1`, calls `b()` which logs `3`, then hits `await` and pauses; afterwards `6` is logged. The continuation of `a` was queued as a microtask before the `.then` callback, so `2` then `5` follow. Finally the `setTimeout` macrotask logs `4`. Microtasks always finish before timers, and their queue is FIFO."
    }
   },
@@ -328,7 +328,7 @@
     0
    ],
    "explain": {
-    "vi": "Đúng. React 19 cho phép đọc `ref` trực tiếp từ props của function component, nên có thể viết `function Input({ ref, ...props })`. `forwardRef` vẫn hoạt động và sẽ bị loại dần ở bản sau. Với class component, `ref` vẫn trỏ tới instance của class.",
+    "vi": "Đúng. React 19 cho phép đọc `ref` trực tiếp từ props của function component, nên có thể viết `function Input({ ref, ...props })`. `forwardRef` vẫn hoạt động và sẽ bị deprecate ở bản sau. Với class component, `ref` vẫn trỏ tới instance của class.",
     "en": "True. React 19 lets function components read `ref` straight from props, so you can write `function Input({ ref, ...props })`. `forwardRef` still works and is expected to be deprecated later. For class components, `ref` still points to the class instance."
    }
   },
@@ -345,11 +345,11 @@
      "en": "The JavaScript inside the event handler runs for too long"
     },
     {
-     "vi": "Main thread bị một task dài chặn trước khi sự kiện được xử lý",
+     "vi": "Main thread bị một long task chặn trước khi event được xử lý",
      "en": "The main thread is blocked by a long task before the event can be handled"
     },
     {
-     "vi": "Máy chủ phản hồi chậm nên TTFB cao",
+     "vi": "Server phản hồi chậm nên TTFB cao",
      "en": "The server responds slowly so TTFB is high"
     },
     {
@@ -361,7 +361,7 @@
     3
    ],
    "explain": {
-    "vi": "INP gồm ba pha: input delay + processing time + presentation delay (20 + 40 + 420 = 480). Pha áp đảo ở đây là presentation delay, tức thời gian từ khi handler xong đến khi frame được vẽ, thường do render/layout/paint nặng. Tối ưu handler hay chia task dài chỉ giúp pha khác, và TTFB không nằm trong INP.",
+    "vi": "INP gồm ba phase: input delay + processing time + presentation delay (20 + 40 + 420 = 480). Phase áp đảo ở đây là presentation delay, tức thời gian từ khi handler xong đến khi frame được paint, thường do render/layout/paint nặng. Tối ưu handler hay chia long task chỉ giúp phase khác, và TTFB không nằm trong INP.",
     "en": "INP has three phases: input delay + processing time + presentation delay (20 + 40 + 420 = 480). The dominant phase here is presentation delay, the time from the handler finishing to the next frame being painted, usually caused by heavy rendering, layout or paint. Optimising the handler or splitting long tasks helps other phases, and TTFB is not part of INP."
    }
   },
@@ -369,7 +369,7 @@
    "type": "output",
    "topic": "typescript",
    "q": {
-    "vi": "`R` được suy ra thành kiểu nào?",
+    "vi": "`R` được infer thành type nào?",
     "en": "What type does `R` resolve to?"
    },
    "code": "type U = 'a' | 'b';\n\ntype M = { [K in U as `get${Capitalize<K>}`]: () => K };\n\ntype R = keyof M;",
@@ -395,7 +395,7 @@
     0
    ],
    "explain": {
-    "vi": "Mệnh đề `as` đổi tên khóa trong mapped type: mỗi `K` được biến thành `get` + `Capitalize<K>`, nên khóa là `\"getA\"` và `\"getB\"`. `Capitalize` chỉ viết hoa phần `K` (`A`, `B`), còn tiền tố `get` giữ chữ thường, và `keyof M` là union các khóa mới.",
+    "vi": "Clause `as` đổi tên key trong mapped type: mỗi `K` được biến thành `get` + `Capitalize<K>`, nên key là `\"getA\"` và `\"getB\"`. `Capitalize` chỉ viết hoa phần `K` (`A`, `B`), còn prefix `get` giữ chữ thường, và `keyof M` là union các key mới.",
     "en": "The `as` clause renames keys in a mapped type: each `K` becomes `get` + `Capitalize<K>`, giving `\"getA\"` and `\"getB\"`. `Capitalize` only uppercases the `K` part (`A`, `B`) so the `get` prefix stays lowercase, and `keyof M` is the union of the new keys."
    }
   },
@@ -403,7 +403,7 @@
    "type": "single",
    "topic": "html",
    "q": {
-    "vi": "Gọi `dialog.showModal()` khác gì so với chỉ thêm thuộc tính `open` vào phần tử `<dialog>`?",
+    "vi": "Gọi `dialog.showModal()` khác gì so với chỉ thêm attribute `open` vào element `<dialog>`?",
     "en": "How does calling `dialog.showModal()` differ from just adding the `open` attribute to a `<dialog>` element?"
    },
    "options": [
@@ -428,7 +428,7 @@
     1
    ],
    "explain": {
-    "vi": "Thuộc tính `open` chỉ hiển thị dialog phi-modal (non-modal) trong luồng thường. `showModal()` tạo dialog modal thực thụ: nằm ở top layer trên mọi `z-index`, có `::backdrop`, khiến nội dung còn lại không thể tương tác, quản lý focus và hỗ trợ Escape. Do đó hai cách rõ ràng khác nhau và cả hai đều hiển thị được dialog.",
+    "vi": "Attribute `open` chỉ hiển thị dialog non-modal trong normal flow. `showModal()` tạo dialog modal thực thụ: nằm ở top layer trên mọi `z-index`, có `::backdrop`, khiến nội dung còn lại inert (không tương tác được), tự quản lý focus và hỗ trợ Escape. Do đó hai cách rõ ràng khác nhau và cả hai đều hiển thị được dialog.",
     "en": "The `open` attribute only shows a non-modal dialog in the normal flow. `showModal()` creates a true modal: it lives in the top layer above any `z-index`, has a `::backdrop`, makes the rest of the page non-interactive, manages focus and supports Escape. So the two are clearly different, and both can display the dialog."
    }
   },
@@ -436,7 +436,7 @@
    "type": "bug",
    "topic": "state-management",
    "q": {
-    "vi": "Component này render lại mỗi khi bất kỳ phần nào của store thay đổi (và ở Zustand v5 có thể rơi vào vòng lặp render). Vì sao và cách sửa đúng là gì?",
+    "vi": "Component này re-render mỗi khi bất kỳ phần nào của store thay đổi (và ở Zustand v5 có thể rơi vào render loop). Vì sao và cách sửa đúng là gì?",
     "en": "This component re-renders whenever any part of the store changes (and in Zustand v5 it can fall into a render loop). Why, and what is the correct fix?"
    },
    "code": "import { useCartStore } from './store';\n\nfunction CartSummary() {\n  const { items, total } = useCartStore((s) => ({\n    items: s.items,\n    total: s.total,\n  }));\n  return <p>{items.length} items, {total}</p>;\n}",
@@ -446,11 +446,11 @@
      "en": "You must not destructure the value returned by a store hook"
     },
     {
-     "vi": "Selector phải là hàm `async` để Zustand theo dõi thay đổi",
+     "vi": "Selector phải là `async` function để Zustand theo dõi thay đổi",
      "en": "The selector must be an `async` function so Zustand can track changes"
     },
     {
-     "vi": "Selector trả về object mới mỗi lần nên so sánh tham chiếu luôn khác; dùng `useShallow` hoặc chọn từng giá trị bằng selector riêng",
+     "vi": "Selector trả về object mới mỗi lần nên so sánh reference luôn khác; dùng `useShallow` hoặc chọn từng giá trị bằng selector riêng",
      "en": "The selector returns a new object every time so the reference check always differs; use `useShallow` or select each value with its own selector"
     },
     {
@@ -462,7 +462,7 @@
     2
    ],
    "explain": {
-    "vi": "Zustand so sánh kết quả selector bằng `Object.is`. Một object literal mới mỗi lần gọi không bao giờ bằng giá trị trước, nên component bị coi là thay đổi liên tục. `useShallow` so sánh nông các thuộc tính, hoặc tách thành `useCartStore(s => s.items)` và `useCartStore(s => s.total)`. Destructure là hợp lệ, selector đồng bộ, và Zustand không cần Provider.",
+    "vi": "Zustand so sánh kết quả selector bằng `Object.is`. Một object literal mới mỗi lần gọi không bao giờ bằng giá trị trước, nên component bị coi là thay đổi liên tục. `useShallow` shallow compare các property, hoặc tách thành `useCartStore(s => s.items)` và `useCartStore(s => s.total)`. Destructure là hợp lệ, selector là synchronous, và Zustand không cần Provider.",
     "en": "Zustand compares selector results with `Object.is`. A fresh object literal on every call never equals the previous one, so the component looks changed all the time. `useShallow` compares properties shallowly, or split into `useCartStore(s => s.items)` and `useCartStore(s => s.total)`. Destructuring is fine, selectors are synchronous, and Zustand needs no Provider."
    }
   },
@@ -470,12 +470,12 @@
    "type": "multi",
    "topic": "react",
    "q": {
-    "vi": "Những trường hợp nào khiến `React.memo` không phát huy tác dụng vì prop thay đổi tham chiếu ở mỗi lần render của cha? Chọn tất cả đáp án đúng. (Select all that apply.)",
+    "vi": "Những trường hợp nào khiến `React.memo` không phát huy tác dụng vì prop thay đổi reference ở mỗi lần render của parent? Chọn tất cả đáp án đúng.",
     "en": "Which situations make `React.memo` ineffective because a prop gets a new reference on every parent render? Select all that apply."
    },
    "options": [
     {
-     "vi": "Truyền các prop là chuỗi và số không đổi",
+     "vi": "Truyền các prop là string và number không đổi",
      "en": "Passing unchanged string and number props"
     },
     {
@@ -487,7 +487,7 @@
      "en": "Passing an inline arrow function created in render without `useCallback`"
     },
     {
-     "vi": "Truyền `children` là JSX mới được tạo trong component cha",
+     "vi": "Truyền `children` là JSX mới được tạo trong parent component",
      "en": "Passing `children` as fresh JSX created in the parent"
     },
     {
@@ -501,7 +501,7 @@
     3
    ],
    "explain": {
-    "vi": "`React.memo` so sánh nông các prop bằng `Object.is`. Object literal, hàm inline và element JSX mới mỗi lần render đều là tham chiếu mới nên so sánh luôn thất bại. Prop nguyên thủy không đổi, hoặc giá trị ổn định nhờ `useMemo`/`useCallback`, thì giúp `memo` bỏ qua render đúng như mong đợi.",
+    "vi": "`React.memo` shallow compare các prop bằng `Object.is`. Object literal, inline function và element JSX mới mỗi lần render đều là reference mới nên so sánh luôn thất bại. Prop primitive không đổi, hoặc giá trị ổn định nhờ `useMemo`/`useCallback`, thì giúp `memo` bỏ qua re-render đúng như mong đợi.",
     "en": "`React.memo` shallow-compares props with `Object.is`. Object literals, inline functions and fresh JSX elements are new references on every render, so the comparison always fails. Unchanged primitives, or values stabilised with `useMemo`/`useCallback`, let `memo` skip the render as intended."
    }
   },
@@ -509,12 +509,12 @@
    "type": "single",
    "topic": "nextjs",
    "q": {
-    "vi": "Vì sao một Server Action vẫn phải tự kiểm tra xác thực và phân quyền, dù form gọi nó chỉ hiển thị cho quản trị viên?",
+    "vi": "Vì sao một Server Action vẫn phải tự kiểm tra authentication và authorization, dù form gọi nó chỉ hiển thị cho admin?",
     "en": "Why must a Server Action still check authentication and authorization itself, even if the form that calls it is only rendered for admins?"
    },
    "options": [
     {
-     "vi": "Vì code Server Action chạy trong trình duyệt nên người dùng có thể sửa nó",
+     "vi": "Vì code Server Action chạy trong browser nên người dùng có thể sửa nó",
      "en": "Because Server Action code runs in the browser and users can modify it"
     },
     {
@@ -522,7 +522,7 @@
      "en": "Because Next.js automatically deletes the session after every action call"
     },
     {
-     "vi": "Server Action vẫn là endpoint HTTP POST công khai, nên ai cũng có thể tự dựng request tới nó mà không cần qua giao diện",
+     "vi": "Server Action vẫn là public endpoint HTTP POST, nên ai cũng có thể tự dựng request tới nó mà không cần qua UI",
      "en": "A Server Action is still a public HTTP POST endpoint, so anyone can craft a request to it without going through the UI"
     },
     {
@@ -534,7 +534,7 @@
     2
    ],
    "explain": {
-    "vi": "Mỗi Server Action được biên dịch thành một endpoint có ID riêng; ẩn nút trên UI chỉ là tiện ích hiển thị, không phải kiểm soát truy cập. Hãy xác thực người dùng, kiểm tra quyền và validate input bên trong chính action, như với bất kỳ API route nào. Action chạy trên server, không phải trình duyệt.",
+    "vi": "Mỗi Server Action được compile thành một endpoint có ID riêng; ẩn button trên UI chỉ là chuyện hiển thị, không phải access control. Hãy authenticate user, check permission và validate input bên trong chính action, như với bất kỳ API route nào. Action chạy trên server, không phải browser.",
     "en": "Each Server Action is compiled into an endpoint with its own ID; hiding a button in the UI is a display convenience, not access control. Authenticate the user, check permissions and validate input inside the action itself, as with any API route. The action runs on the server, not in the browser."
    }
   },
@@ -542,7 +542,7 @@
    "type": "tf",
    "topic": "seo",
    "q": {
-    "vi": "Chú thích `hreflang` cần có tính hai chiều: nếu trang A trỏ tới trang B thì B cũng phải trỏ ngược lại A, nếu không chú thích có thể bị bỏ qua.",
+    "vi": "Các link `hreflang` cần có tính hai chiều (reciprocal): nếu trang A trỏ tới trang B thì B cũng phải trỏ ngược lại A, nếu không chúng có thể bị bỏ qua.",
     "en": "`hreflang` annotations must be reciprocal: if page A points to page B, B must point back to A, otherwise the annotations may be ignored."
    },
    "options": [
@@ -559,7 +559,7 @@
     0
    ],
    "explain": {
-    "vi": "Đúng. Google yêu cầu các liên kết `hreflang` xác nhận hai chiều (return tags) để tránh việc người khác tự gán trang của bạn là bản dịch của họ. Mỗi trang cũng nên có một mục tự tham chiếu và có thể thêm `x-default` cho phiên bản dự phòng.",
+    "vi": "Đúng. Google yêu cầu các link `hreflang` xác nhận hai chiều (return tags) để tránh việc người khác tự gán trang của bạn là bản dịch của họ. Mỗi trang cũng nên có một entry self-referencing và có thể thêm `x-default` cho phiên bản fallback.",
     "en": "True. Google requires `hreflang` links to be confirmed in both directions (return tags) so nobody can claim your page as a translation of theirs. Each page should also include a self-referencing entry, and `x-default` can be added as a fallback version."
    }
   },
@@ -567,25 +567,25 @@
    "type": "bug",
    "topic": "javascript",
    "q": {
-    "vi": "Ứng dụng gọi hàm này cho hàng nghìn phần tử DOM được tạo ra rồi xóa đi liên tục và bộ nhớ tăng dần. Vấn đề và cách sửa đúng là gì?",
+    "vi": "App gọi hàm này cho hàng nghìn DOM element được tạo ra rồi remove liên tục và memory tăng dần. Vấn đề và cách sửa đúng là gì?",
     "en": "The app calls this function for thousands of DOM elements that are constantly created and removed, and memory keeps growing. What is the problem and the correct fix?"
    },
    "code": "const cache = new Map();\n\nfunction getMeta(el) {\n  if (!cache.has(el)) {\n    cache.set(el, computeMeta(el));\n  }\n  return cache.get(el);\n}",
    "options": [
     {
-     "vi": "`cache.has(el)` luôn trả về `false` với object, phải dùng `el.id` làm khóa",
+     "vi": "`cache.has(el)` luôn trả về `false` với object, phải dùng `el.id` làm key",
      "en": "`cache.has(el)` always returns `false` for objects, so `el.id` must be used as the key"
     },
     {
-     "vi": "`Map.prototype.get` sao chép sâu phần tử mỗi lần gọi",
+     "vi": "`Map.prototype.get` deep copy element mỗi lần gọi",
      "en": "`Map.prototype.get` deep-clones the element on every call"
     },
     {
-     "vi": "Chỉ cần thay `Map` bằng `Set` là bộ nhớ được giải phóng",
+     "vi": "Chỉ cần thay `Map` bằng `Set` là memory được giải phóng",
      "en": "Simply replacing `Map` with `Set` lets the memory be released"
     },
     {
-     "vi": "`Map` giữ tham chiếu mạnh tới từng phần tử nên chúng không được thu gom sau khi bị xóa khỏi DOM; dùng `WeakMap`",
+     "vi": "`Map` giữ strong reference tới từng element nên chúng không được garbage collect sau khi bị remove khỏi DOM; dùng `WeakMap`",
      "en": "`Map` holds strong references to each element so they cannot be garbage collected after leaving the DOM; use a `WeakMap`"
     }
    ],
@@ -593,7 +593,7 @@
     3
    ],
    "explain": {
-    "vi": "Khóa của `Map` được giữ mạnh, nên mỗi node đã bị gỡ khỏi DOM vẫn còn được `cache` tham chiếu và không bao giờ bị GC, gây rò rỉ bộ nhớ. `WeakMap` giữ khóa yếu: khi không còn ai khác tham chiếu tới node, entry biến mất. `Set` cũng giữ mạnh, và `has` so sánh object theo tham chiếu hoạt động đúng.",
+    "vi": "Key của `Map` được giữ bằng strong reference, nên mỗi node đã bị gỡ khỏi DOM vẫn còn được `cache` reference và không bao giờ bị GC, gây memory leak. `WeakMap` giữ key bằng weak reference: khi không còn ai khác reference tới node, entry biến mất. `Set` cũng giữ strong reference, và `has` so sánh object theo reference hoạt động đúng.",
     "en": "A `Map` holds its keys strongly, so every node removed from the DOM is still referenced by `cache` and never collected, which is a memory leak. A `WeakMap` holds keys weakly: once nothing else references the node, the entry disappears. `Set` is also strong, and `has` compares objects by reference correctly."
    }
   },
@@ -627,7 +627,7 @@
     1
    ],
    "explain": {
-    "vi": "Khi phân giải URL tương đối, phần cuối của base (`d`) bị bỏ vì nó không có dấu `/` ở cuối, nên thư mục gốc là `/b/c/`. Dấu `..` đi lên một cấp thành `/b/`, rồi nối `a`, ra `https://x.com/b/a`. Nếu base kết thúc bằng `/c/d/` (có dấu `/`) thì `d` được giữ lại và kết quả là `https://x.com/b/c/a`.",
+    "vi": "Khi resolve relative URL, segment cuối của base (`d`) bị bỏ vì nó không có dấu `/` ở cuối, nên base directory là `/b/c/`. Dấu `..` đi lên một cấp thành `/b/`, rồi nối `a`, ra `https://x.com/b/a`. Nếu base kết thúc bằng `/c/d/` (có dấu `/`) thì `d` được giữ lại và kết quả là `https://x.com/b/c/a`.",
     "en": "When resolving a relative URL, the last segment of the base (`d`) is dropped because there is no trailing `/`, so the base directory is `/b/c/`. The `..` goes up one level to `/b/`, then `a` is appended, giving `https://x.com/b/a`. If the base ended with `/c/d/` (trailing slash), `d` would be kept and the result would be `https://x.com/b/c/a`."
    }
   },
@@ -635,7 +635,7 @@
    "type": "single",
    "topic": "typescript",
    "q": {
-    "vi": "Khi bật `noUncheckedIndexedAccess` trong `tsconfig`, kiểu của `arr[0]` với `const arr: string[]` là gì?",
+    "vi": "Khi bật `noUncheckedIndexedAccess` trong `tsconfig`, type của `arr[0]` với `const arr: string[]` là gì?",
     "en": "With `noUncheckedIndexedAccess` enabled in `tsconfig`, what is the type of `arr[0]` for `const arr: string[]`?"
    },
    "options": [
@@ -660,7 +660,7 @@
     1
    ],
    "explain": {
-    "vi": "Cờ này thêm `undefined` vào kết quả truy cập theo chỉ số (mảng và index signature), vì chỉ số có thể vượt giới hạn lúc chạy, nên bạn phải kiểm tra trước khi dùng. Nó không thêm `null`, và không làm kiểu chỉ còn `undefined`. Tuple có độ dài cố định vẫn được truy cập vị trí hợp lệ mà không thêm `undefined`.",
+    "vi": "Flag này thêm `undefined` vào kết quả truy cập theo index (array và index signature), vì index có thể out of bounds lúc runtime, nên bạn phải check trước khi dùng. Nó không thêm `null`, và không làm type chỉ còn `undefined`. Tuple có độ dài cố định vẫn được truy cập position hợp lệ mà không thêm `undefined`.",
     "en": "This flag adds `undefined` to results of indexed access (arrays and index signatures), because an index can be out of range at runtime, so you must check before using it. It does not add `null`, and the type is not just `undefined`. Fixed-length tuples still allow valid positions without adding `undefined`."
    }
   }

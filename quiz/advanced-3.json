@@ -33,7 +33,7 @@
     2
    ],
    "explain": {
-    "vi": "Trong cascade, các khai báo không-layer (unlayered) thắng mọi khai báo nằm trong `@layer` ở trạng thái thường (không `!important`), bất kể độ đặc hiệu. Vì vậy `p { color: green }` thắng cả `p.lead` trong layer `theme` có specificity cao hơn lẫn `base`. Thứ tự layer chỉ quyết định giữa các layer với nhau.",
+    "vi": "Trong cascade, các declaration unlayered thắng mọi declaration nằm trong `@layer` ở trạng thái thường (không `!important`), bất kể specificity. Vì vậy `p { color: green }` thắng cả `p.lead` trong layer `theme` có specificity cao hơn lẫn `base`. Thứ tự layer chỉ quyết định giữa các layer với nhau.",
     "en": "In the cascade, unlayered declarations beat any declaration inside an `@layer` for normal (non-`!important`) rules, regardless of specificity. So `p { color: green }` wins over the higher-specificity `p.lead` in the `theme` layer and over `base`. Layer order only decides between layers themselves."
    }
   },
@@ -54,11 +54,11 @@
      "en": "It only measures the run time of the JavaScript event handler"
     },
     {
-     "vi": "Nó đo thời gian cho tới khi phần tử lớn nhất hiển thị",
+     "vi": "Nó đo thời gian cho tới khi element lớn nhất được render",
      "en": "It measures the time until the largest element is rendered"
     },
     {
-     "vi": "Nó xét mọi lần click/chạm/phím trong vòng đời trang và báo cáo gần bằng lần chậm nhất, đo từ input tới khung hình kế tiếp (input delay + xử lý + render)",
+     "vi": "Nó xét mọi lần click/tap/key press trong page lifecycle và báo cáo gần bằng lần chậm nhất, đo từ input tới frame kế tiếp (input delay + xử lý + render)",
      "en": "It considers all clicks/taps/key presses during the page lifetime and reports roughly the slowest one, measured from input to the next frame (input delay + processing + presentation)"
     }
    ],
@@ -66,7 +66,7 @@
     3
    ],
    "explain": {
-    "vi": "INP thay FID trong Core Web Vitals vì phản ánh độ phản hồi cả vòng đời trang. Mỗi tương tác gồm input delay, thời gian xử lý handler và presentation delay tới frame kế tiếp; INP lấy giá trị cao nhất (bỏ qua ngoại lệ hiếm khi có rất nhiều tương tác). FID chỉ xét độ trễ đầu vào của lần đầu, còn LCP mới là phần tử lớn nhất.",
+    "vi": "INP thay FID trong Core Web Vitals vì phản ánh độ phản hồi cả page lifecycle. Mỗi interaction gồm input delay, thời gian xử lý handler và presentation delay tới frame kế tiếp; INP lấy giá trị cao nhất (bỏ qua outlier hiếm khi có rất nhiều interaction). FID chỉ xét input delay của lần đầu, còn LCP mới là element lớn nhất.",
     "en": "INP replaced FID in Core Web Vitals because it reflects responsiveness across the whole page lifetime. Each interaction consists of input delay, handler processing time and presentation delay until the next frame; INP takes the highest value (ignoring rare outliers on pages with very many interactions). FID only looked at the first input's delay, and LCP is the one about the largest element."
    }
   },
@@ -79,11 +79,11 @@
    },
    "options": [
     {
-     "vi": "Chúng được mở ra như endpoint HTTP POST công khai, nên mỗi action phải tự xác thực, phân quyền và validate input",
+     "vi": "Chúng được expose như endpoint HTTP POST công khai, nên mỗi action phải tự authenticate, authorize và validate input",
      "en": "They are exposed as public HTTP POST endpoints, so each action must authenticate, authorize and validate its own input"
     },
     {
-     "vi": "Vì chỉ chạy trên server nên đối số luôn đáng tin và đã được xác thực theo session",
+     "vi": "Vì chỉ chạy trên server nên argument luôn đáng tin và đã được authenticate theo session",
      "en": "Because they only run on the server, their arguments are always trusted and already authenticated via the session"
     },
     {
@@ -91,7 +91,7 @@
      "en": "Next.js adds anti-CSRF tokens automatically so no authorization check is needed inside the action"
     },
     {
-     "vi": "Chỉ component định nghĩa action mới gọi được vì ID của action là bí mật",
+     "vi": "Chỉ component định nghĩa action mới gọi được vì action ID là secret",
      "en": "Only the component defining the action can call it because the action ID is secret"
     }
    ],
@@ -99,7 +99,7 @@
     0
    ],
    "explain": {
-    "vi": "Mỗi Server Action là một endpoint mà ai cũng có thể gọi trực tiếp bằng request tự dựng, kể cả khi bạn không hiển thị nút. Next.js có mã hóa ID, loại bỏ action không dùng và kiểm tra Origin, nhưng đó chỉ là lớp giảm thiểu, không thay cho việc kiểm tra quyền và validate dữ liệu (ví dụ bằng Zod) trong chính action.",
+    "vi": "Mỗi Server Action là một endpoint mà ai cũng có thể gọi trực tiếp bằng request tự dựng, kể cả khi bạn không render nút. Next.js có encrypt ID, loại bỏ action không dùng và kiểm tra Origin, nhưng đó chỉ là lớp mitigation, không thay cho việc kiểm tra quyền và validate data (ví dụ bằng Zod) trong chính action.",
     "en": "Every Server Action is an endpoint anyone can call directly with a hand-crafted request, even if you never render the button. Next.js encrypts IDs, removes unused actions and checks the Origin header, but those are mitigations, not a replacement for authorization checks and input validation (for example with Zod) inside the action itself."
    }
   },
@@ -107,7 +107,7 @@
    "type": "tf",
    "topic": "nextjs",
    "q": {
-    "vi": "Trong Next.js 16, convention file `middleware.ts` được đổi tên thành `proxy.ts` (export hàm `proxy`).",
+    "vi": "Trong Next.js 16, file convention `middleware.ts` được đổi tên thành `proxy.ts` (export function `proxy`).",
     "en": "In Next.js 16, the `middleware.ts` file convention was renamed to `proxy.ts` (exporting a `proxy` function)."
    },
    "options": [
@@ -124,7 +124,7 @@
     0
    ],
    "explain": {
-    "vi": "Đúng. Next.js 16 đổi tên middleware thành proxy để làm rõ vai trò là lớp chặn request ở \"biên mạng\" phía trước ứng dụng (redirect, rewrite, header) chứ không phải nơi viết logic nghiệp vụ. File `proxy.ts` chạy trên Node.js runtime; tên `middleware` cũ còn được hỗ trợ tạm thời nhưng đã bị deprecate.",
+    "vi": "Đúng. Next.js 16 đổi tên middleware thành proxy để làm rõ vai trò là lớp chặn request ở \"network boundary\" phía trước app (redirect, rewrite, header) chứ không phải nơi viết business logic. File `proxy.ts` chạy trên Node.js runtime; tên `middleware` cũ còn được hỗ trợ tạm thời nhưng đã bị deprecate.",
     "en": "True. Next.js 16 renamed middleware to proxy to make its role clearer: a network-boundary layer in front of the app (redirects, rewrites, headers) rather than a place for business logic. The `proxy.ts` file runs on the Node.js runtime; the old `middleware` name is still supported for now but deprecated."
    }
   },
@@ -137,7 +137,7 @@
    },
    "options": [
     {
-     "vi": "`no-cache` cho phép cache lưu response nhưng bắt buộc phải kiểm tra lại với server trước khi dùng",
+     "vi": "`no-cache` cho phép cache lưu response nhưng bắt buộc phải revalidate với server trước khi dùng",
      "en": "`no-cache` cho phép cache lưu response nhưng bắt buộc phải kiểm tra lại với server trước khi dùng"
     },
     {
@@ -149,11 +149,11 @@
      "en": "`no-store` cấm lưu response vào bất kỳ cache nào"
     },
     {
-     "vi": "`private` cho phép cache dùng chung như CDN lưu response",
+     "vi": "`private` cho phép shared cache như CDN lưu response",
      "en": "`private` cho phép cache dùng chung như CDN lưu response"
     },
     {
-     "vi": "`immutable` báo rằng nội dung sẽ không đổi nên trình duyệt không cần revalidate trong thời gian còn tươi",
+     "vi": "`immutable` báo rằng nội dung sẽ không đổi nên browser không cần revalidate trong thời gian còn fresh",
      "en": "`immutable` báo rằng nội dung sẽ không đổi nên trình duyệt không cần revalidate trong thời gian còn tươi"
     }
    ],
@@ -163,7 +163,7 @@
     4
    ],
    "explain": {
-    "vi": "`no-cache` nghĩa là \"lưu được nhưng phải revalidate\" (thường qua ETag), còn `no-store` mới là không lưu gì cả. `max-age=0` vẫn cho lưu nhưng coi như hết hạn ngay nên không giống `no-store`. `private` chỉ cho cache của riêng trình duyệt, cấm cache dùng chung. `immutable` hợp với file có hash trong tên như `app.3f9a.js`.",
+    "vi": "`no-cache` nghĩa là \"lưu được nhưng phải revalidate\" (thường qua ETag), còn `no-store` mới là không lưu gì cả. `max-age=0` vẫn cho lưu nhưng coi như stale ngay nên không giống `no-store`. `private` chỉ cho cache riêng của browser, cấm shared cache. `immutable` hợp với file có hash trong tên như `app.3f9a.js`.",
     "en": "`no-cache` means \"may be stored but must be revalidated\" (usually via ETag), whereas `no-store` means nothing is stored at all. `max-age=0` still allows storing but treats the response as stale immediately, so it is not the same as `no-store`. `private` restricts storage to the browser's own cache, forbidding shared caches. `immutable` suits files with hashed names such as `app.3f9a.js`."
    }
   },
@@ -197,7 +197,7 @@
     3
    ],
    "explain": {
-    "vi": "Spread tạo object mới ở tầng ngoài nên `next !== store.state` (false). Nhưng nó chỉ sao chép tham chiếu của các thuộc tính con, nên `next.b` vẫn là chính object cũ (true). Đây là structural sharing: phần không đổi giữ nguyên tham chiếu, giúp `React.memo` và selector chỉ tính lại phần thật sự đổi.",
+    "vi": "Spread tạo object mới ở tầng ngoài nên `next !== store.state` (false). Nhưng nó chỉ copy reference của các property con, nên `next.b` vẫn là chính object cũ (true). Đây là structural sharing: phần không đổi giữ nguyên reference, giúp `React.memo` và selector chỉ tính lại phần thật sự đổi.",
     "en": "The spread creates a new top-level object so `next !== store.state` (false). But it only copies the references of child properties, so `next.b` is still the very same old object (true). This is structural sharing: unchanged parts keep their reference, letting `React.memo` and selectors recompute only what really changed."
    }
   },
@@ -205,20 +205,20 @@
    "type": "single",
    "topic": "css",
    "q": {
-    "vi": "Một modal dùng `position: fixed` lại bị định vị theo thẻ card cha chứ không theo viewport. Nguyên nhân khả dĩ nhất là gì?",
+    "vi": "Một modal dùng `position: fixed` lại bị định vị theo card cha chứ không theo viewport. Nguyên nhân khả dĩ nhất là gì?",
     "en": "A modal using `position: fixed` is being positioned relative to its parent card instead of the viewport. What is the most likely cause?"
    },
    "options": [
     {
-     "vi": "Một phần tử tổ tiên có `transform` (hoặc `filter`, `perspective`, `will-change: transform`) nên trở thành containing block của phần tử fixed",
+     "vi": "Một ancestor có `transform` (hoặc `filter`, `perspective`, `will-change: transform`) nên trở thành containing block của element fixed",
      "en": "An ancestor has `transform` (or `filter`, `perspective`, `will-change: transform`), which makes it the containing block for fixed descendants"
     },
     {
-     "vi": "`position: fixed` luôn định vị theo tổ tiên có `position: relative` gần nhất",
+     "vi": "`position: fixed` luôn định vị theo ancestor có `position: relative` gần nhất",
      "en": "`position: fixed` always positions relative to the nearest `position: relative` ancestor"
     },
     {
-     "vi": "Thẻ card đang có `overflow: hidden` nên chuyển `fixed` thành `absolute`",
+     "vi": "Card đang có `overflow: hidden` nên chuyển `fixed` thành `absolute`",
      "en": "The card has `overflow: hidden`, which turns `fixed` into `absolute`"
     },
     {
@@ -230,7 +230,7 @@
     0
    ],
    "explain": {
-    "vi": "Thông thường `fixed` lấy viewport làm containing block, nhưng nếu tổ tiên tạo ra containing block (`transform`, `filter`, `perspective`, `will-change: transform`, `contain: paint`), phần tử fixed sẽ định vị theo tổ tiên đó, kể cả khi animation chỉ dùng `transform`. Cách sửa: bỏ thuộc tính đó khỏi tổ tiên hoặc render modal bằng portal ra ngoài. `relative` không ảnh hưởng `fixed`.",
+    "vi": "Thông thường `fixed` lấy viewport làm containing block, nhưng nếu ancestor tạo ra containing block (`transform`, `filter`, `perspective`, `will-change: transform`, `contain: paint`), element fixed sẽ định vị theo ancestor đó, kể cả khi animation chỉ dùng `transform`. Cách sửa: bỏ property đó khỏi ancestor hoặc render modal bằng portal ra ngoài. `relative` không ảnh hưởng `fixed`.",
     "en": "Normally `fixed` uses the viewport as its containing block, but if an ancestor establishes one (`transform`, `filter`, `perspective`, `will-change: transform`, `contain: paint`), the fixed element is positioned against that ancestor, even if an animation only uses `transform`. Fix it by removing that property from the ancestor or rendering the modal through a portal outside it. `relative` does not affect `fixed`."
    }
   },
@@ -238,7 +238,7 @@
    "type": "single",
    "topic": "typescript",
    "q": {
-    "vi": "`R` được resolve thành kiểu nào?",
+    "vi": "`R` được resolve thành type nào?",
     "en": "What does `R` resolve to?"
    },
    "code": "type ToArray<T> = T extends unknown ? T[] : never;\n\ntype R = ToArray<string | number>;",
@@ -264,7 +264,7 @@
     1
    ],
    "explain": {
-    "vi": "Khi tham số kiểu \"trần\" `T` xuất hiện bên trái `extends`, conditional type là distributive: nó được áp dụng lần lượt cho từng thành viên của union, cho `string[]` và `number[]` rồi gộp lại. Muốn tắt hành vi này để ra `(string | number)[]`, bọc thành `[T] extends [unknown] ? T[] : never`.",
+    "vi": "Khi naked type parameter `T` xuất hiện bên trái `extends`, conditional type là distributive: nó được áp dụng lần lượt cho từng member của union, cho `string[]` và `number[]` rồi gộp lại. Muốn tắt behavior này để ra `(string | number)[]`, bọc thành `[T] extends [unknown] ? T[] : never`.",
     "en": "When a \"naked\" type parameter `T` appears on the left of `extends`, the conditional type is distributive: it is applied to each union member separately, producing `string[]` and `number[]` and then unioning them. To disable this and get `(string | number)[]`, wrap it as `[T] extends [unknown] ? T[] : never`."
    }
   },
@@ -286,7 +286,7 @@
      "en": "Removing `async` from `saveAll` makes the saves run sequentially"
     },
     {
-     "vi": "`forEach` bỏ qua promise do callback async trả về nên hàm không chờ gì cả (lỗi reject cũng thành unhandled); dùng `await Promise.all(items.map(...))` hoặc vòng `for...of` có `await`",
+     "vi": "`forEach` bỏ qua promise do async callback trả về nên function không chờ gì cả (lỗi reject cũng thành unhandled); dùng `await Promise.all(items.map(...))` hoặc loop `for...of` có `await`",
      "en": "`forEach` ignores the promises returned by its async callback, so nothing is awaited (and rejections become unhandled); use `await Promise.all(items.map(...))` or a `for...of` loop with `await`"
     },
     {
@@ -298,7 +298,7 @@
     2
    ],
    "explain": {
-    "vi": "`Array.prototype.forEach` gọi callback và vứt bỏ giá trị trả về, nên promise của từng callback async không được ai chờ: `saveAll` trả về trước khi lưu xong và lỗi bị bỏ rơi. Phải gom promise lại (`Promise.all` với `map`) hoặc dùng `for...of` để tuần tự. `map` mà không `await` promise vẫn không chờ gì; `await` trong arrow async hoàn toàn hợp lệ.",
+    "vi": "`Array.prototype.forEach` gọi callback và vứt bỏ return value, nên promise của từng async callback không được ai await: `saveAll` return trước khi lưu xong và lỗi bị bỏ rơi. Phải gom promise lại (`Promise.all` với `map`) hoặc dùng `for...of` để chạy tuần tự. `map` mà không `await` promise vẫn không chờ gì; `await` trong async arrow function hoàn toàn hợp lệ.",
     "en": "`Array.prototype.forEach` calls the callback and discards its return value, so nobody awaits the promise of each async callback: `saveAll` returns before saving finishes and errors are orphaned. You must collect the promises (`Promise.all` with `map`) or use `for...of` for sequential work. `map` without awaiting the promises still waits for nothing; `await` in an async arrow function is perfectly valid."
    }
   },
@@ -311,11 +311,11 @@
    },
    "options": [
     {
-     "vi": "`show()` chặn luồng JavaScript giống `alert()` còn `showModal()` thì không",
+     "vi": "`show()` block luồng JavaScript giống `alert()` còn `showModal()` thì không",
      "en": "`show()` blocks the JavaScript thread like `alert()` while `showModal()` does not"
     },
     {
-     "vi": "`showModal()` chỉ hoạt động khi dialog đã có sẵn thuộc tính `open`",
+     "vi": "`showModal()` chỉ hoạt động khi dialog đã có sẵn attribute `open`",
      "en": "`showModal()` only works when the dialog already has the `open` attribute"
     },
     {
@@ -323,7 +323,7 @@
      "en": "`show()` requires the dialog to contain a `<form method=\"dialog\">`"
     },
     {
-     "vi": "`showModal()` đưa dialog lên top layer, làm phần còn lại của tài liệu trở nên inert, vẽ `::backdrop` và cho phép đóng bằng Esc; `show()` chỉ hiển thị dialog không modal",
+     "vi": "`showModal()` đưa dialog lên top layer, làm phần còn lại của document trở nên inert, render `::backdrop` và cho phép đóng bằng Esc; `show()` chỉ hiển thị dialog non-modal",
      "en": "`showModal()` puts the dialog in the top layer, makes the rest of the document inert, renders a `::backdrop` and allows closing with Esc; `show()` only displays it non-modally"
     }
    ],
@@ -331,7 +331,7 @@
     3
    ],
    "explain": {
-    "vi": "Dialog modal được trình duyệt xử lý sẵn: top layer (không cần `z-index`), phần còn lại bị inert nên không focus/click được, có ::backdrop và Esc đóng dialog, focus được quản lý. `show()` chỉ bật `open` như một hộp thoại thường. Cả hai đều không chặn luồng JavaScript như `alert` vẫn làm.",
+    "vi": "Dialog modal được browser xử lý sẵn: top layer (không cần `z-index`), phần còn lại bị inert nên không focus/click được, có ::backdrop và Esc đóng dialog, focus được quản lý. `show()` chỉ bật `open` như một dialog thường. Cả hai đều không block luồng JavaScript như `alert` vẫn làm.",
     "en": "A modal dialog gets built-in browser handling: the top layer (no `z-index` needed), the rest of the page becomes inert so it cannot be focused or clicked, there is a ::backdrop, Esc closes it, and focus is managed. `show()` merely sets `open` like a regular dialog. Neither blocks JavaScript like `alert`."
    }
   },
@@ -339,16 +339,16 @@
    "type": "single",
    "topic": "state-management",
    "q": {
-    "vi": "Vì sao các thư viện store bên ngoài như Redux hay Zustand đăng ký lắng nghe qua `useSyncExternalStore` thay vì `useEffect` + `useState`?",
+    "vi": "Vì sao các external store library như Redux hay Zustand subscribe qua `useSyncExternalStore` thay vì `useEffect` + `useState`?",
     "en": "Why do external store libraries such as Redux or Zustand subscribe through `useSyncExternalStore` instead of `useEffect` + `useState`?"
    },
    "options": [
     {
-     "vi": "Nó chạy việc cập nhật store trên một thread riêng",
+     "vi": "Nó chạy việc update store trên một thread riêng",
      "en": "It runs store updates on a separate thread"
     },
     {
-     "vi": "Nó cho phép mutate state trực tiếp mà vẫn render lại",
+     "vi": "Nó cho phép mutate state trực tiếp mà vẫn re-render",
      "en": "It lets you mutate state directly and still re-render"
     },
     {
@@ -356,7 +356,7 @@
      "en": "It guarantees every component reads one consistent snapshot during concurrent rendering (preventing tearing) and also handles changes that happen between render and subscription"
     },
     {
-     "vi": "Nó tự memo hóa selector nên component không bao giờ render thừa",
+     "vi": "Nó tự memoize selector nên component không bao giờ re-render thừa",
      "en": "It memoizes selectors automatically so components never render needlessly"
     }
    ],
@@ -364,7 +364,7 @@
     2
    ],
    "explain": {
-    "vi": "Với concurrent rendering, một lần render có thể bị tạm dừng giữa chừng; nếu store đổi trong lúc đó, các phần của cây có thể đọc giá trị khác nhau (tearing). `useSyncExternalStore` buộc đọc đồng bộ snapshot và render lại nếu nó đổi. Nó không tạo thread, không cho phép mutate và không tự tối ưu selector.",
+    "vi": "Với concurrent rendering, một lần render có thể bị pause giữa chừng; nếu store đổi trong lúc đó, các phần của tree có thể đọc giá trị khác nhau (tearing). `useSyncExternalStore` buộc đọc snapshot một cách sync và re-render nếu nó đổi. Nó không tạo thread, không cho phép mutate và không tự tối ưu selector.",
     "en": "With concurrent rendering a render can be paused midway; if the store changes meanwhile, different parts of the tree may read different values (tearing). `useSyncExternalStore` forces a synchronous snapshot read and re-renders if it changed. It does not create threads, permit mutation, or optimize selectors for you."
    }
   },
@@ -372,7 +372,7 @@
    "type": "output",
    "topic": "javascript",
    "q": {
-    "vi": "Các thông điệp được in ra theo thứ tự nào?",
+    "vi": "Các message được in ra theo thứ tự nào?",
     "en": "In what order are these messages logged?"
    },
    "code": "console.log('start');\nqueueMicrotask(() => console.log('micro'));\nsetTimeout(() => console.log('macro'), 0);\nPromise.resolve().then(() => {\n  console.log('p1');\n  queueMicrotask(() => console.log('p2'));\n});\nconsole.log('end');",
@@ -398,7 +398,7 @@
     1
    ],
    "explain": {
-    "vi": "Code đồng bộ chạy trước (`start`, `end`). Sau đó hàng đợi microtask được xả hết, kể cả microtask mới được thêm trong lúc xả: `micro`, `p1`, rồi `p2`. Chỉ khi hàng đợi microtask rỗng, event loop mới lấy macrotask `setTimeout` ra chạy (`macro`).",
+    "vi": "Code sync chạy trước (`start`, `end`). Sau đó microtask queue được drain hết, kể cả microtask mới được thêm trong lúc drain: `micro`, `p1`, rồi `p2`. Chỉ khi microtask queue rỗng, event loop mới lấy macrotask `setTimeout` ra chạy (`macro`).",
     "en": "Synchronous code runs first (`start`, `end`). Then the microtask queue is drained completely, including microtasks queued while draining: `micro`, `p1`, then `p2`. Only when that queue is empty does the event loop pick the `setTimeout` macrotask (`macro`)."
    }
   },
@@ -406,7 +406,7 @@
    "type": "tf",
    "topic": "javascript",
    "q": {
-    "vi": "Từ ES2019, `Array.prototype.sort` được đảm bảo là ổn định (stable): các phần tử so sánh bằng nhau giữ nguyên thứ tự ban đầu.",
+    "vi": "Từ ES2019, `Array.prototype.sort` được đảm bảo là stable: các phần tử so sánh bằng nhau giữ nguyên thứ tự ban đầu.",
     "en": "Since ES2019, `Array.prototype.sort` is guaranteed to be stable: elements that compare as equal keep their original relative order."
    },
    "options": [
@@ -423,7 +423,7 @@
     0
    ],
    "explain": {
-    "vi": "Đúng. Trước ES2019 đặc tả không bắt buộc ổn định nên một số engine cũ (như V8 với mảng lớn) có thể đảo thứ tự phần tử bằng nhau. Nay mọi engine tuân thủ chuẩn đều phải ổn định, nên sắp xếp nhiều lần theo nhiều tiêu chí (sắp phụ trước rồi sắp chính) cho kết quả dự đoán được.",
+    "vi": "Đúng. Trước ES2019 spec không bắt buộc stable nên một số engine cũ (như V8 với array lớn) có thể đảo thứ tự phần tử bằng nhau. Nay mọi engine tuân thủ chuẩn đều phải stable, nên sort nhiều lần theo nhiều tiêu chí (sort phụ trước rồi sort chính) cho kết quả dự đoán được.",
     "en": "True. Before ES2019 the spec did not require stability, so some older engines (such as V8 on large arrays) could reorder equal elements. Now every conforming engine must be stable, so multi-pass sorting (secondary key first, then primary key) gives predictable results."
    }
   },
@@ -441,15 +441,15 @@
      "en": "Calling `fetch` inside `useEffect` is forbidden in React 19"
     },
     {
-     "vi": "Effect thiếu hàm cleanup nên React tự chạy nó lặp vô hạn",
+     "vi": "Effect thiếu cleanup function nên React tự chạy nó lặp vô hạn",
      "en": "The effect lacks a cleanup function so React runs it in an infinite loop"
     },
     {
-     "vi": "`setItems` phải nhận một mảng rỗng `[]` trước khi nhận dữ liệu",
+     "vi": "`setItems` phải nhận một array rỗng `[]` trước khi nhận dữ liệu",
      "en": "`setItems` must receive an empty array `[]` before receiving data"
     },
     {
-     "vi": "`params` là object mới ở mỗi lần render nên dependency luôn khác; effect chạy sau mỗi render, `setItems` lại gây render mới. Nên phụ thuộc vào `query` hoặc tạo `params` bên trong effect",
+     "vi": "`params` là object mới ở mỗi lần render nên dependency luôn khác; effect chạy sau mỗi render, `setItems` lại gây re-render. Nên dùng `query` làm dependency hoặc tạo `params` bên trong effect",
      "en": "`params` is a new object on every render so the dependency always differs; the effect runs after each render and `setItems` triggers yet another render. Depend on `query` or build `params` inside the effect"
     }
    ],
@@ -457,7 +457,7 @@
     3
    ],
    "explain": {
-    "vi": "React so sánh dependency bằng `Object.is`. `params` được tạo lại mỗi render nên luôn \"đổi\", effect chạy lại, `res.json()` trả về mảng mới, `setItems` gây render mới và vòng lặp tiếp diễn. Dùng giá trị nguyên thủy `query` làm dependency. Thiếu cleanup chỉ gây race condition, không gây vòng lặp, và fetch trong effect vẫn hợp lệ.",
+    "vi": "React so sánh dependency bằng `Object.is`. `params` được tạo lại mỗi render nên luôn \"đổi\", effect chạy lại, `res.json()` trả về array mới, `setItems` gây re-render và loop tiếp diễn. Dùng primitive value `query` làm dependency. Thiếu cleanup chỉ gây race condition, không gây loop, và fetch trong effect vẫn hợp lệ.",
     "en": "React compares dependencies with `Object.is`. `params` is recreated every render so it always \"changes\", the effect re-runs, `res.json()` returns a new array, `setItems` triggers a render and the loop continues. Use the primitive `query` as the dependency. A missing cleanup only causes race conditions, not loops, and fetching in an effect is still allowed."
    }
   },
@@ -474,11 +474,11 @@
      "en": "Function component có thể nhận `ref` như một prop thông thường, không cần `forwardRef`"
     },
     {
-     "vi": "`forwardRef` ném lỗi ngay khi dùng trong React 19",
+     "vi": "`forwardRef` throw lỗi ngay khi dùng trong React 19",
      "en": "`forwardRef` ném lỗi ngay khi dùng trong React 19"
     },
     {
-     "vi": "`use(promise)` có thể được gọi trong điều kiện `if` hoặc vòng lặp, khác với hook",
+     "vi": "`use(promise)` có thể được gọi trong điều kiện `if` hoặc loop, khác với hook",
      "en": "`use(promise)` có thể được gọi trong điều kiện `if` hoặc vòng lặp, khác với hook"
     },
     {
@@ -486,7 +486,7 @@
      "en": "Nên tạo promise ngay trong lúc render của Client Component rồi truyền cho `use()` để tối ưu"
     },
     {
-     "vi": "`useFormStatus` phải được gọi trong component con nằm bên trong `<form>` cần theo dõi",
+     "vi": "`useFormStatus` phải được gọi trong child component nằm bên trong `<form>` cần theo dõi",
      "en": "`useFormStatus` phải được gọi trong component con nằm bên trong `<form>` cần theo dõi"
     }
    ],
@@ -496,7 +496,7 @@
     4
    ],
    "explain": {
-    "vi": "React 19 cho ref là prop thường với function component và `use` có thể gọi có điều kiện (nhưng không trong try/catch). `useFormStatus` đọc trạng thái của `<form>` cha gần nhất nên phải ở component con. `forwardRef` vẫn chạy (chỉ bị coi là cũ dần), và promise tạo lúc render ở Client Component sẽ là promise mới mỗi lần render, gây suspend lặp lại.",
+    "vi": "React 19 cho ref là prop thường với function component và `use` có thể gọi có điều kiện (nhưng không trong try/catch). `useFormStatus` đọc status của `<form>` cha gần nhất nên phải ở child component. `forwardRef` vẫn chạy (chỉ bị coi là sắp deprecated), và promise tạo lúc render ở Client Component sẽ là promise mới mỗi lần render, gây suspend lặp lại.",
     "en": "React 19 treats `ref` as a normal prop for function components, and `use` can be called conditionally (though not inside try/catch). `useFormStatus` reads the status of the nearest parent `<form>`, so it must live in a child component. `forwardRef` still works (it is just on its way to becoming legacy), and a promise created during a Client Component render is a new promise every render, causing repeated suspending."
    }
   },
@@ -513,19 +513,19 @@
      "en": "Các team không còn deploy độc lập được nữa"
     },
     {
-     "vi": "Dependency dùng chung có thể bị trùng lặp hoặc lệch phiên bản, làm tăng bundle hoặc gây xung đột lúc chạy",
+     "vi": "Shared dependency có thể bị duplicate hoặc lệch version, làm tăng bundle size hoặc gây conflict lúc runtime",
      "en": "Dependency dùng chung có thể bị trùng lặp hoặc lệch phiên bản, làm tăng bundle hoặc gây xung đột lúc chạy"
     },
     {
-     "vi": "Các hợp đồng giữa các app (event, props, route) cần được version và quản trị rõ ràng",
+     "vi": "Các contract giữa các app (event, props, route) cần được version và quản lý rõ ràng",
      "en": "Các hợp đồng giữa các app (event, props, route) cần được version và quản trị rõ ràng"
     },
     {
-     "vi": "Mọi micro-frontend bắt buộc phải dùng cùng một framework và cùng phiên bản",
+     "vi": "Mọi micro-frontend bắt buộc phải dùng cùng một framework và cùng version",
      "en": "Mọi micro-frontend bắt buộc phải dùng cùng một framework và cùng phiên bản"
     },
     {
-     "vi": "Giữ trải nghiệm, design token và accessibility nhất quán giữa nhiều team đòi hỏi thêm công sức",
+     "vi": "Giữ UX, design token và accessibility nhất quán giữa nhiều team đòi hỏi thêm công sức",
      "en": "Giữ trải nghiệm, design token và accessibility nhất quán giữa nhiều team đòi hỏi thêm công sức"
     }
    ],
@@ -535,7 +535,7 @@
     4
    ],
    "explain": {
-    "vi": "Micro-frontend đánh đổi sự tự chủ lấy độ phức tạp: dependency trùng hoặc lệch phiên bản, hợp đồng giữa các app phải được version, và UX/design system cần được quản trị chung. Hai điều còn lại sai: deploy độc lập chính là lợi ích chính, và nhiều framework có thể cùng tồn tại (dù mỗi framework thêm chi phí tải).",
+    "vi": "Micro-frontend đánh đổi sự tự chủ lấy độ phức tạp: dependency trùng hoặc lệch version, contract giữa các app phải được version, và UX/design system cần được quản lý chung. Hai điều còn lại sai: deploy độc lập chính là lợi ích chính, và nhiều framework có thể cùng tồn tại (dù mỗi framework thêm chi phí load).",
     "en": "Micro-frontends trade autonomy for complexity: duplicated or version-skewed dependencies, cross-app contracts that need versioning, and UX/design-system consistency that needs shared governance. The other two are wrong: independent deployment is the main benefit, and multiple frameworks can coexist (though each one adds download cost)."
    }
   },
@@ -548,11 +548,11 @@
    },
    "options": [
     {
-     "vi": "Trang được gỡ khỏi chỉ mục ngay lập tức",
+     "vi": "Trang được gỡ khỏi index ngay lập tức",
      "en": "The page is removed from the index immediately"
     },
     {
-     "vi": "`Disallow` tự động được hiểu là `noindex` nên hai chỉ thị bổ trợ nhau",
+     "vi": "`Disallow` tự động được hiểu là `noindex` nên hai directive bổ trợ nhau",
      "en": "`Disallow` is automatically treated as `noindex` so both directives reinforce each other"
     },
     {
@@ -568,7 +568,7 @@
     2
    ],
    "explain": {
-    "vi": "`robots.txt` kiểm soát crawl, còn `noindex` kiểm soát index và chỉ có hiệu lực khi bot tải được trang. Nếu chặn crawl, bot không đọc được thẻ meta nên `noindex` vô hiệu và URL vẫn có thể xuất hiện trong kết quả. Muốn gỡ khỏi chỉ mục, hãy cho phép crawl, giữ `noindex` cho tới khi trang bị loại rồi mới cân nhắc chặn.",
+    "vi": "`robots.txt` kiểm soát crawl, còn `noindex` kiểm soát index và chỉ có hiệu lực khi bot fetch được trang. Nếu chặn crawl, bot không đọc được thẻ meta nên `noindex` vô hiệu và URL vẫn có thể xuất hiện trong search results. Muốn gỡ khỏi index, hãy cho phép crawl, giữ `noindex` cho tới khi trang bị loại rồi mới cân nhắc chặn.",
     "en": "`robots.txt` controls crawling while `noindex` controls indexing and only works if the bot can fetch the page. If crawling is blocked, the bot never reads the meta tag, so `noindex` is ineffective and the URL may still show up in results. To deindex, allow crawling and keep `noindex` until the page drops out, and only then consider blocking."
    }
   },
@@ -576,7 +576,7 @@
    "type": "tf",
    "topic": "build-tools",
    "q": {
-    "vi": "Trong webpack, đặt `\"sideEffects\": false` cho một package là luôn an toàn, kể cả khi các module của nó `import` file CSS chỉ để nạp style.",
+    "vi": "Trong webpack, đặt `\"sideEffects\": false` cho một package là luôn an toàn, kể cả khi các module của nó `import` file CSS chỉ để load style.",
     "en": "In webpack, marking a package with `\"sideEffects\": false` is always safe, even when its modules `import` CSS files purely to load styles."
    },
    "options": [
@@ -593,7 +593,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. `import \"./style.css\"` chỉ có tác dụng phụ (nạp style), không có export nào được dùng. Nếu khai báo `sideEffects: false`, bundler được phép loại bỏ import đó khi không có gì được dùng từ module, làm mất CSS trong bản production. Cần liệt kê file có side effect, ví dụ `\"sideEffects\": [\"*.css\"]`.",
+    "vi": "Sai. `import \"./style.css\"` chỉ có side effect (load style), không có export nào được dùng. Nếu khai báo `sideEffects: false`, bundler được phép loại bỏ import đó khi không có gì được dùng từ module, làm mất CSS trong bản production. Cần liệt kê file có side effect, ví dụ `\"sideEffects\": [\"*.css\"]`.",
     "en": "False. `import \"./style.css\"` has only a side effect (loading styles) and no used export. With `sideEffects: false` the bundler may drop that import when nothing is consumed from the module, so the CSS disappears from the production build. List side-effectful files instead, for example `\"sideEffects\": [\"*.css\"]`."
    }
   },
@@ -601,13 +601,13 @@
    "type": "bug",
    "topic": "performance",
    "q": {
-    "vi": "Profiler cho thấy rất nhiều \"forced reflow\" làm vòng lặp này chậm. Cách sửa đúng là gì?",
+    "vi": "Profiler cho thấy rất nhiều \"forced reflow\" làm loop này chậm. Cách sửa đúng là gì?",
     "en": "The profiler shows many forced reflows that make this loop slow. What is the right fix?"
    },
    "code": "const items = document.querySelectorAll('.thumb');\n\nfor (const el of items) {\n  el.style.height = el.offsetWidth * 0.5 + 'px';\n}",
    "options": [
     {
-     "vi": "Đọc hết `offsetWidth` vào một mảng trước, rồi mới ghi `style.height` trong vòng lặp riêng (hoặc dùng CSS `aspect-ratio`)",
+     "vi": "Đọc hết `offsetWidth` vào một array trước, rồi mới ghi `style.height` trong loop riêng (hoặc dùng CSS `aspect-ratio`)",
      "en": "Read all `offsetWidth` values into an array first, then write `style.height` in a separate loop (or use CSS `aspect-ratio`)"
     },
     {
@@ -615,7 +615,7 @@
      "en": "Replace `offsetWidth` with `getBoundingClientRect().width`"
     },
     {
-     "vi": "Bọc mỗi lần lặp trong `setTimeout(..., 0)`",
+     "vi": "Bọc mỗi iteration trong `setTimeout(..., 0)`",
      "en": "Wrap each iteration in `setTimeout(..., 0)`"
     },
     {
@@ -627,7 +627,7 @@
     0
    ],
    "explain": {
-    "vi": "Mỗi vòng lặp ghi style (làm layout bị \"bẩn\") rồi vòng sau đọc `offsetWidth`, buộc trình duyệt tính layout đồng bộ ngay: layout thrashing. Gom tất cả thao tác đọc rồi mới ghi chỉ cần một lần layout. `getBoundingClientRect()` cũng buộc layout, `setTimeout` chỉ dời vấn đề, và `will-change` không tránh được reflow.",
+    "vi": "Mỗi iteration ghi style (làm layout bị \"dirty\") rồi iteration sau đọc `offsetWidth`, buộc browser tính layout synchronous ngay: layout thrashing. Gom tất cả thao tác đọc rồi mới ghi chỉ cần một lần layout. `getBoundingClientRect()` cũng force layout, `setTimeout` chỉ dời vấn đề, và `will-change` không tránh được reflow.",
     "en": "Each iteration writes a style (dirtying layout) and the next iteration reads `offsetWidth`, forcing the browser to compute layout synchronously: layout thrashing. Batching all reads first and then writes needs only one layout. `getBoundingClientRect()` also forces layout, `setTimeout` merely shifts the problem, and `will-change` does not avoid reflow."
    }
   },
@@ -661,7 +661,7 @@
     0
    ],
    "explain": {
-    "vi": "Với numeric enum, `Low = 0`, `Mid = 5` rồi `High` tự tăng thành 6. TypeScript còn sinh reverse mapping từ số sang tên, nhưng chỉ cho các giá trị thật sự tồn tại (0, 5, 6). Số 1 không được gán cho thành viên nào nên `Level[1]` là `undefined` dù vẫn compile được với kiểu `string`.",
+    "vi": "Với numeric enum, `Low = 0`, `Mid = 5` rồi `High` tự tăng thành 6. TypeScript còn sinh reverse mapping từ number sang tên, nhưng chỉ cho các value thật sự tồn tại (0, 5, 6). Số 1 không được gán cho member nào nên `Level[1]` là `undefined` dù vẫn compile được với type `string`.",
     "en": "In a numeric enum, `Low = 0`, `Mid = 5` and `High` auto-increments to 6. TypeScript also emits a reverse mapping from number to name, but only for values that actually exist (0, 5, 6). Nothing is assigned the value 1, so `Level[1]` is `undefined` at runtime even though it compiles with type `string`."
    }
   }

@@ -7,7 +7,7 @@
    "type": "single",
    "topic": "javascript",
    "q": {
-    "vi": "Từ khóa nào khai báo biến có phạm vi khối (block scope) và vẫn có thể gán lại giá trị?",
+    "vi": "Từ khóa nào khai báo biến có block scope và vẫn có thể reassign giá trị?",
     "en": "Which keyword declares a block-scoped variable that can still be reassigned later?"
    },
    "options": [
@@ -32,7 +32,7 @@
     1
    ],
    "explain": {
-    "vi": "`let` có phạm vi trong khối `{ }` gần nhất và cho phép gán lại. `const` cũng có phạm vi khối nhưng không cho gán lại tham chiếu, còn `var` có phạm vi hàm nên dễ làm biến \"rò\" ra khỏi vòng lặp hoặc khối `if`.",
+    "vi": "`let` có block scope (trong `{ }` gần nhất) và cho phép reassign. `const` cũng có block scope nhưng không cho reassign reference, còn `var` có function scope nên dễ làm biến \"leak\" ra khỏi loop hoặc block `if`.",
     "en": "`let` is scoped to the nearest `{ }` block and can be reassigned. `const` is also block-scoped but cannot be rebound, while `var` is function-scoped, which lets variables leak out of loops and `if` blocks."
    }
   },
@@ -40,7 +40,7 @@
    "type": "tf",
    "topic": "html",
    "q": {
-    "vi": "Phần tử `<div>` là phần tử ngữ nghĩa, cho trình đọc màn hình biết nội dung bên trong là gì.",
+    "vi": "Element `<div>` là semantic element, cho screen reader biết nội dung bên trong là gì.",
     "en": "The `<div>` element is a semantic element that tells screen readers what kind of content it contains."
    },
    "options": [
@@ -57,7 +57,7 @@
     1
    ],
    "explain": {
-    "vi": "`<div>` chỉ là một khối chứa trung tính, không mang ý nghĩa gì với trình duyệt hay công nghệ hỗ trợ. Muốn có ngữ nghĩa, hãy dùng các thẻ như `<nav>`, `<main>`, `<article>` hoặc `<section>`.",
+    "vi": "`<div>` chỉ là một container trung tính, không mang ý nghĩa gì với trình duyệt hay assistive technology. Muốn có semantic, hãy dùng các thẻ như `<nav>`, `<main>`, `<article>` hoặc `<section>`.",
     "en": "`<div>` is just a neutral generic container and carries no meaning for browsers or assistive technology. To expose meaning, use elements such as `<nav>`, `<main>`, `<article>` or `<section>`."
    }
   },
@@ -65,7 +65,7 @@
    "type": "single",
    "topic": "css",
    "q": {
-    "vi": "Thuộc tính CSS nào tạo khoảng trống bên trong một phần tử, nằm giữa nội dung và đường viền (border)?",
+    "vi": "Thuộc tính CSS nào tạo khoảng trống bên trong một phần tử, nằm giữa nội dung và border?",
     "en": "Which CSS property creates space inside an element, between its content and its border?"
    },
    "options": [
@@ -90,7 +90,7 @@
     2
    ],
    "explain": {
-    "vi": "`padding` là vùng đệm nằm bên trong border, và nền (background) của phần tử vẫn phủ lên vùng này. `margin` là khoảng cách bên ngoài border, `gap` chỉ áp dụng giữa các ô của flex/grid, còn `outline-offset` chỉ dời đường outline.",
+    "vi": "`padding` là vùng đệm nằm bên trong border, và background của phần tử vẫn phủ lên vùng này. `margin` là khoảng cách bên ngoài border, `gap` chỉ áp dụng giữa các ô của flex/grid, còn `outline-offset` chỉ dời đường outline.",
     "en": "`padding` is the space inside the border, and the element background still paints behind it. `margin` is the space outside the border, `gap` only applies between flex or grid items, and `outline-offset` merely moves the outline."
    }
   },
@@ -98,12 +98,12 @@
    "type": "multi",
    "topic": "react",
    "q": {
-    "vi": "Những quy tắc nào về React Hooks là đúng? Chọn tất cả đáp án đúng (Select all that apply).",
+    "vi": "Những quy tắc nào về React Hooks là đúng? Chọn tất cả đáp án đúng.",
     "en": "Which of these Rules of Hooks are correct? Select all that apply."
    },
    "options": [
     {
-     "vi": "Gọi hook ở cấp cao nhất của component, không đặt trong vòng lặp hay điều kiện",
+     "vi": "Gọi hook ở top level của component, không đặt trong loop hay điều kiện",
      "en": "Call hooks at the top level of a component, not inside loops or conditions"
     },
     {
@@ -115,7 +115,7 @@
      "en": "Only call hooks from function components or from custom hooks"
     },
     {
-     "vi": "Có thể gọi `useState` bên trong hàm xử lý sự kiện như `onClick`",
+     "vi": "Có thể gọi `useState` bên trong event handler như `onClick`",
      "en": "You can call `useState` inside an event handler such as `onClick`"
     },
     {
@@ -129,7 +129,7 @@
     4
    ],
    "explain": {
-    "vi": "React nhận biết hook theo thứ tự gọi trong mỗi lần render, nên hook không được nằm trong vòng lặp, điều kiện hay hàm lồng nhau. Hook chỉ dùng được trong component hoặc custom hook, và tiền tố `use` giúp lint kiểm tra được quy tắc.",
+    "vi": "React nhận biết hook theo thứ tự gọi trong mỗi lần render, nên hook không được nằm trong loop, điều kiện hay nested function. Hook chỉ dùng được trong component hoặc custom hook, và prefix `use` giúp lint kiểm tra được quy tắc.",
     "en": "React identifies hooks by call order on every render, so hooks must not live inside loops, conditions or nested functions. They are only valid in components or custom hooks, and the `use` prefix lets the lint rule enforce this."
    }
   },
@@ -163,7 +163,7 @@
     3
    ],
    "explain": {
-    "vi": "Mảng là kiểu tham chiếu: `const b = a` chỉ sao chép tham chiếu, nên `a` và `b` trỏ tới cùng một mảng. `b.push(4)` làm mảng đó có 4 phần tử, vì vậy `a.length` là 4. Kết quả 3 sẽ đúng nếu `b` là bản sao riêng.",
+    "vi": "Array là reference type: `const b = a` chỉ copy reference, nên `a` và `b` trỏ tới cùng một array. `b.push(4)` làm array đó có 4 phần tử, vì vậy `a.length` là 4. Kết quả 3 sẽ đúng nếu `b` là bản copy riêng.",
     "en": "Arrays are reference types: `const b = a` copies only the reference, so `a` and `b` point to the same array. `b.push(4)` grows that array to 4 elements, so `a.length` is 4. The answer would be 3 only if `b` were a separate copy."
    }
   },
@@ -171,7 +171,7 @@
    "type": "single",
    "topic": "nextjs",
    "q": {
-    "vi": "Trong App Router của Next.js, tệp đặc biệt nào bắt buộc phải có để một thư mục trong `app/` trở thành trang có thể truy cập qua URL?",
+    "vi": "Trong App Router của Next.js, file đặc biệt nào bắt buộc phải có để một folder trong `app/` trở thành page có thể truy cập qua URL?",
     "en": "In the Next.js App Router, which special file is required for a folder inside `app/` to become a publicly accessible page?"
    },
    "options": [
@@ -196,7 +196,7 @@
     0
    ],
    "explain": {
-    "vi": "Một segment chỉ truy cập được công khai khi có `page.tsx` (hoặc `route.ts` cho endpoint). `layout.tsx` và `template.tsx` chỉ bọc các trang con, còn `index.tsx` không có ý nghĩa đặc biệt trong App Router như trong Pages Router cũ.",
+    "vi": "Một segment chỉ truy cập được công khai khi có `page.tsx` (hoặc `route.ts` cho endpoint). `layout.tsx` và `template.tsx` chỉ wrap các page con, còn `index.tsx` không có ý nghĩa đặc biệt trong App Router như trong Pages Router cũ.",
     "en": "A segment becomes publicly reachable only when it has a `page.tsx` (or a `route.ts` for an endpoint). `layout.tsx` and `template.tsx` merely wrap child pages, and `index.tsx` has no special meaning in the App Router as it did in the old Pages Router."
    }
   },
@@ -214,11 +214,11 @@
      "en": "`id` must be of type `string` instead of `number`"
     },
     {
-     "vi": "Thiếu thuộc tính bắt buộc `name`: hãy cung cấp nó, hoặc khai báo `name?: string` nếu thật sự tùy chọn",
+     "vi": "Thiếu property bắt buộc `name`: hãy cung cấp nó, hoặc khai báo `name?: string` nếu thật sự optional",
      "en": "The required property `name` is missing: provide it, or declare `name?: string` if it is genuinely optional"
     },
     {
-     "vi": "Một `interface` không thể dùng làm kiểu cho biến khai báo bằng `const`",
+     "vi": "Một `interface` không thể dùng làm type cho biến khai báo bằng `const`",
      "en": "An `interface` cannot be used as the type of a `const` variable"
     },
     {
@@ -230,7 +230,7 @@
     1
    ],
    "explain": {
-    "vi": "`User` yêu cầu cả `id` lẫn `name`, nhưng object literal chỉ có `id` nên TypeScript báo thiếu `name`. Cách sửa là bổ sung giá trị hoặc đổi thành thuộc tính tùy chọn. `const`/`let` và `interface` không liên quan tới lỗi này.",
+    "vi": "`User` yêu cầu cả `id` lẫn `name`, nhưng object literal chỉ có `id` nên TypeScript báo thiếu `name`. Cách sửa là bổ sung value hoặc đổi thành optional property. `const`/`let` và `interface` không liên quan tới lỗi này.",
     "en": "`User` requires both `id` and `name`, but the object literal only has `id`, so TypeScript reports the missing `name`. Fix it by supplying the value or making the property optional. `const` versus `let` and the use of an `interface` are unrelated."
    }
   },
@@ -238,7 +238,7 @@
    "type": "tf",
    "topic": "state-management",
    "q": {
-    "vi": "State chỉ được dùng trong một component thì thường nên giữ cục bộ (ví dụ `useState`) thay vì đưa vào global store.",
+    "vi": "State chỉ được dùng trong một component thì thường nên giữ local (ví dụ `useState`) thay vì đưa vào global store.",
     "en": "State used by only a single component should usually stay local (for example with `useState`) rather than go into a global store."
    },
    "options": [
@@ -255,7 +255,7 @@
     0
    ],
    "explain": {
-    "vi": "Đưa mọi thứ vào global store làm tăng độ phức tạp và khiến code khó theo dõi. Nguyên tắc thông thường là đặt state gần nơi dùng nhất và chỉ nâng lên (lift up) hoặc đưa vào store khi nhiều phần xa nhau cùng cần.",
+    "vi": "Đưa mọi thứ vào global store làm tăng độ phức tạp và khiến code khó trace. Nguyên tắc thông thường là đặt state gần nơi dùng nhất và chỉ lift up hoặc đưa vào store khi nhiều phần xa nhau cùng cần.",
     "en": "Putting everything in a global store adds complexity and makes data flow harder to follow. The usual rule is to keep state as close as possible to where it is used and only lift it up or move it to a store when distant parts need it."
    }
   },
@@ -263,7 +263,7 @@
    "type": "single",
    "topic": "performance",
    "q": {
-    "vi": "Chỉ số Core Web Vitals nào đo tốc độ phần tử nội dung lớn nhất hiển thị trong khung nhìn?",
+    "vi": "Metric Core Web Vitals nào đo tốc độ element nội dung lớn nhất hiển thị trong viewport?",
     "en": "Which Core Web Vitals metric measures how quickly the largest content element becomes visible in the viewport?"
    },
    "options": [
@@ -288,7 +288,7 @@
     1
    ],
    "explain": {
-    "vi": "LCP (Largest Contentful Paint) đo thời điểm phần tử lớn nhất, thường là ảnh hero hoặc khối chữ chính, được vẽ xong. INP đo độ phản hồi khi tương tác, CLS đo độ ổn định bố cục, còn FCP không thuộc bộ Core Web Vitals.",
+    "vi": "LCP (Largest Contentful Paint) đo thời điểm element lớn nhất, thường là ảnh hero hoặc block chữ chính, được paint xong. INP đo độ phản hồi khi tương tác, CLS đo độ ổn định của layout, còn FCP không thuộc bộ Core Web Vitals.",
     "en": "LCP (Largest Contentful Paint) measures when the largest element, usually the hero image or main text block, finishes painting. INP measures interaction responsiveness, CLS measures layout stability, and FCP is not part of the Core Web Vitals set."
    }
   },
@@ -322,7 +322,7 @@
     1
    ],
    "explain": {
-    "vi": "`0 && 'New'` trả về `0` vì `&&` trả về toán hạng falsy đầu tiên. React bỏ qua `false`, `null`, `undefined` nhưng VẪN vẽ số `0`, nên `<span>` chứa chữ 0. Hãy viết `count > 0 && ...` để tránh lỗi này.",
+    "vi": "`0 && 'New'` trả về `0` vì `&&` trả về operand falsy đầu tiên. React bỏ qua `false`, `null`, `undefined` nhưng VẪN render số `0`, nên `<span>` chứa chữ 0. Hãy viết `count > 0 && ...` để tránh lỗi này.",
     "en": "`0 && 'New'` evaluates to `0`, because `&&` returns the first falsy operand. React skips `false`, `null` and `undefined`, but it DOES render the number `0`, so the `<span>` contains 0. Write `count > 0 && ...` to avoid this."
    }
   },
@@ -330,7 +330,7 @@
    "type": "multi",
    "topic": "seo",
    "q": {
-    "vi": "Những yếu tố nào giúp công cụ tìm kiếm hiểu nội dung trang? Chọn tất cả đáp án đúng (Select all that apply).",
+    "vi": "Những yếu tố nào giúp công cụ tìm kiếm hiểu nội dung trang? Chọn tất cả đáp án đúng.",
     "en": "Which of these help search engines understand a page? Select all that apply."
    },
    "options": [
@@ -343,7 +343,7 @@
      "en": "A single `<h1>` that states the main topic of the page"
     },
     {
-     "vi": "Thẻ `<meta name=\"keywords\">` nhồi thật nhiều từ khóa",
+     "vi": "Thẻ `<meta name=\"keywords\">` nhồi thật nhiều keyword",
      "en": "A `<meta name=\"keywords\">` tag stuffed with many keywords"
     },
     {
@@ -351,7 +351,7 @@
      "en": "Descriptive `alt` text on meaningful images"
     },
     {
-     "vi": "Đưa toàn bộ chữ vào trong ảnh thay vì văn bản HTML",
+     "vi": "Đưa toàn bộ chữ vào trong ảnh thay vì text HTML",
      "en": "Putting all the text inside images instead of HTML text"
     }
    ],
@@ -361,7 +361,7 @@
     3
    ],
    "explain": {
-    "vi": "`<title>`, `<h1>` và `alt` là tín hiệu nội dung rõ ràng mà bot đọc được. Google bỏ qua `meta keywords` từ lâu, còn chữ nằm trong ảnh không thể đọc như văn bản nên làm giảm khả năng được hiểu và lập chỉ mục.",
+    "vi": "`<title>`, `<h1>` và `alt` là signal nội dung rõ ràng mà bot đọc được. Google bỏ qua `meta keywords` từ lâu, còn chữ nằm trong ảnh không thể đọc như text nên làm giảm khả năng được hiểu và index.",
     "en": "`<title>`, `<h1>` and `alt` text are clear content signals that crawlers can read. Google has ignored `meta keywords` for years, and text baked into images cannot be read as text, which hurts understanding and indexing."
    }
   },
@@ -386,7 +386,7 @@
      "en": "A tool that runs several browser tabs in parallel during testing"
     },
     {
-     "vi": "Kiến trúc chia ứng dụng frontend lớn thành các phần nhỏ do nhiều team phát triển và triển khai độc lập",
+     "vi": "Kiến trúc chia ứng dụng frontend lớn thành các phần nhỏ do nhiều team phát triển và deploy độc lập",
      "en": "An architecture that splits a large frontend into smaller parts developed and deployed independently by different teams"
     }
    ],
@@ -394,7 +394,7 @@
     3
    ],
    "explain": {
-    "vi": "Micro-frontend áp dụng ý tưởng microservices vào giao diện: mỗi team sở hữu một phần theo nghiệp vụ, có pipeline build và deploy riêng, rồi các phần được ghép lại trong một trải nghiệm thống nhất. Các lựa chọn còn lại không mô tả kiến trúc.",
+    "vi": "Micro-frontend áp dụng ý tưởng microservices vào giao diện: mỗi team sở hữu một phần theo domain nghiệp vụ, có pipeline build và deploy riêng, rồi các phần được compose lại trong một trải nghiệm thống nhất. Các lựa chọn còn lại không mô tả kiến trúc.",
     "en": "Micro-frontends bring the microservices idea to the UI: each team owns a business slice with its own build and deploy pipeline, and the slices are composed into one experience. The other options do not describe an architecture at all."
    }
   },
@@ -408,19 +408,19 @@
    "code": "const items = ['a', 'b', 'c']\n\nfor (var i = 0; i < items.length; i++) {\n  setTimeout(() => console.log(items[i]), 0)\n}",
    "options": [
     {
-     "vi": "`setTimeout` với độ trễ 0ms bị bỏ qua nên không có gì được in",
+     "vi": "`setTimeout` với delay 0ms bị bỏ qua nên không có gì được in",
      "en": "`setTimeout` with a 0ms delay is ignored so nothing is logged"
     },
     {
-     "vi": "`items.length` bị tính sai ngay khi vòng lặp bắt đầu",
+     "vi": "`items.length` bị tính sai ngay khi loop bắt đầu",
      "en": "`items.length` is evaluated incorrectly when the loop starts"
     },
     {
-     "vi": "Mảng bị đảo thứ tự vì `setTimeout` chạy bất đồng bộ",
+     "vi": "Array bị đảo thứ tự vì `setTimeout` chạy async",
      "en": "The array order gets reversed because `setTimeout` runs asynchronously"
     },
     {
-     "vi": "`var` chỉ có một biến `i` dùng chung; khi callback chạy `i` đã bằng 3 nên in `undefined` ba lần. Dùng `let` để mỗi vòng có `i` riêng",
+     "vi": "`var` chỉ có một biến `i` dùng chung; khi callback chạy `i` đã bằng 3 nên in `undefined` ba lần. Dùng `let` để mỗi iteration có `i` riêng",
      "en": "`var` creates a single shared `i`; by the time the callbacks run `i` is 3, so `undefined` is logged three times. Use `let` so each iteration gets its own `i`"
     }
    ],
@@ -428,7 +428,7 @@
     3
    ],
    "explain": {
-    "vi": "Vòng lặp kết thúc trước khi bất kỳ callback nào chạy, lúc đó biến `i` dùng chung đã là 3 và `items[3]` là `undefined`. Với `let`, mỗi vòng lặp tạo một binding mới nên callback giữ đúng giá trị của vòng đó. Thứ tự và độ trễ không phải nguyên nhân.",
+    "vi": "Loop kết thúc trước khi bất kỳ callback nào chạy, lúc đó biến `i` dùng chung đã là 3 và `items[3]` là `undefined`. Với `let`, mỗi iteration tạo một binding mới nên callback giữ đúng value của vòng đó. Thứ tự và delay không phải nguyên nhân.",
     "en": "The loop finishes before any callback runs, by which time the shared `i` is 3 and `items[3]` is `undefined`. With `let`, each iteration creates a fresh binding, so every callback keeps its own value. Ordering and the 0ms delay are not the cause."
    }
   },
@@ -441,15 +441,15 @@
    },
    "options": [
     {
-     "vi": "Gộp nhiều module và tài nguyên thành vài tệp đã tối ưu để trình duyệt tải",
+     "vi": "Gộp nhiều module và asset thành vài file đã tối ưu để trình duyệt load",
      "en": "Combines many modules and assets into a few optimized files for the browser to load"
     },
     {
-     "vi": "Chạy thay trình duyệt để thực thi JavaScript phía server",
+     "vi": "Chạy thay trình duyệt để execute JavaScript phía server",
      "en": "Replaces the browser to execute JavaScript on the server"
     },
     {
-     "vi": "Lưu trữ các gói npm trên đám mây để chia sẻ giữa các team",
+     "vi": "Lưu trữ các package npm trên cloud để chia sẻ giữa các team",
      "en": "Hosts npm packages in the cloud so teams can share them"
     },
     {
@@ -461,7 +461,7 @@
     0
    ],
    "explain": {
-    "vi": "Bundler đọc đồ thị import, biến đổi (transpile, minify, tree-shake) rồi xuất ra ít tệp hơn và nhỏ hơn để giảm số request và dung lượng tải. Nó không thay thế trình duyệt, không phải registry lưu gói, và không tự sinh UI.",
+    "vi": "Bundler đọc dependency graph từ các import, transform (transpile, minify, tree-shake) rồi output ra ít file hơn và nhỏ hơn để giảm số request và dung lượng tải. Nó không thay thế trình duyệt, không phải registry lưu package, và không tự sinh UI.",
     "en": "A bundler walks the import graph, transforms it (transpile, minify, tree-shake) and emits fewer, smaller files to cut requests and download size. It is not a browser replacement, not a package registry and does not generate UI by itself."
    }
   },
@@ -495,7 +495,7 @@
     2
    ],
    "explain": {
-    "vi": "Mặc định là `box-sizing: content-box`, nên `width` chỉ là chiều rộng nội dung. Tổng = 100 + 20×2 (padding) + 5×2 (border) = 150px. Nếu đặt `box-sizing: border-box` thì tổng mới là 100px.",
+    "vi": "Mặc định là `box-sizing: content-box`, nên `width` chỉ là chiều rộng của content. Tổng = 100 + 20×2 (padding) + 5×2 (border) = 150px. Nếu đặt `box-sizing: border-box` thì tổng mới là 100px.",
     "en": "The default is `box-sizing: content-box`, so `width` only covers the content. Total = 100 + 20×2 (padding) + 5×2 (border) = 150px. With `box-sizing: border-box` the total would be 100px instead."
    }
   },
@@ -520,7 +520,7 @@
     1
    ],
    "explain": {
-    "vi": "`localStorage` chỉ nằm phía client và không bao giờ tự được gửi đi; bạn phải tự đọc rồi đưa vào header hoặc body. Cookie mới là cơ chế được trình duyệt tự đính kèm vào request theo domain và đường dẫn.",
+    "vi": "`localStorage` chỉ nằm phía client và không bao giờ tự được gửi đi; bạn phải tự đọc rồi đưa vào header hoặc body. Cookie mới là cơ chế được trình duyệt tự attach vào request theo domain và path.",
     "en": "`localStorage` lives only on the client and is never sent automatically; you must read it and add it to a header or body yourself. Cookies are the mechanism that browsers attach to requests automatically based on domain and path."
    }
   },
@@ -528,7 +528,7 @@
    "type": "single",
    "topic": "typescript",
    "q": {
-    "vi": "Khi chưa biết kiểu của một giá trị và muốn buộc phải kiểm tra trước khi dùng, nên chọn kiểu nào thay cho `any`?",
+    "vi": "Khi chưa biết type của một value và muốn bắt buộc phải kiểm tra trước khi dùng, nên chọn type nào thay cho `any`?",
     "en": "When you do not yet know a value's type and want to force checks before using it, which type should you choose instead of `any`?"
    },
    "options": [
@@ -553,7 +553,7 @@
     2
    ],
    "explain": {
-    "vi": "`unknown` nhận mọi giá trị nhưng bắt buộc thu hẹp kiểu (typeof, instanceof...) trước khi dùng, nên an toàn hơn `any` vốn tắt hẳn kiểm tra. `never` là kiểu không có giá trị, `void` dành cho hàm không trả về, `null` chỉ nhận đúng `null`.",
+    "vi": "`unknown` nhận mọi value nhưng bắt buộc narrowing (typeof, instanceof...) trước khi dùng, nên an toàn hơn `any` vốn tắt hẳn type checking. `never` là type không có value, `void` dành cho function không return, `null` chỉ nhận đúng `null`.",
     "en": "`unknown` accepts any value but forces you to narrow it (typeof, instanceof and so on) before use, which is safer than `any`, which turns checking off completely. `never` has no values, `void` is for functions that return nothing and `null` only accepts `null`."
    }
   },
@@ -561,13 +561,13 @@
    "type": "bug",
    "topic": "react",
    "q": {
-    "vi": "Bấm nút \"Add\" nhưng danh sách không cập nhật trên màn hình. Nguyên nhân đúng là gì?",
+    "vi": "Bấm nút \"Add\" nhưng list không cập nhật trên màn hình. Nguyên nhân đúng là gì?",
     "en": "Clicking \"Add\" does not update the list on screen. What is the real cause?"
    },
    "code": "function TodoList() {\n  const [items, setItems] = useState([])\n\n  function addItem(item) {\n    items.push(item)\n    setItems(items)\n  }\n\n  return (\n    <>\n      <button onClick={() => addItem({ id: crypto.randomUUID(), text: 'New' })}>Add</button>\n      <ul>\n        {items.map(t => <li key={t.id}>{t.text}</li>)}\n      </ul>\n    </>\n  )\n}",
    "options": [
     {
-     "vi": "`items.push` sửa trực tiếp mảng state và `setItems` nhận lại cùng tham chiếu nên React bỏ qua; hãy dùng `setItems([...items, item])`",
+     "vi": "`items.push` mutate trực tiếp array state và `setItems` nhận lại cùng reference nên React bỏ qua; hãy dùng `setItems([...items, item])`",
      "en": "`items.push` mutates the state array and `setItems` receives the same reference, so React bails out; use `setItems([...items, item])`"
     },
     {
@@ -579,7 +579,7 @@
      "en": "`setItems` has to be called before `items.push` to take effect"
     },
     {
-     "vi": "`key` phải là số nguyên thay vì chuỗi UUID",
+     "vi": "`key` phải là số nguyên thay vì string UUID",
      "en": "The `key` has to be an integer rather than a UUID string"
     }
    ],
@@ -587,7 +587,7 @@
     0
    ],
    "explain": {
-    "vi": "React so sánh state mới và cũ bằng `Object.is`. Vì `push` giữ nguyên tham chiếu mảng, React coi như không có thay đổi và không render lại. Luôn tạo bản sao mới khi cập nhật mảng hoặc object trong state. `key` kiểu chuỗi hoàn toàn hợp lệ.",
+    "vi": "React so sánh state mới và cũ bằng `Object.is`. Vì `push` giữ nguyên reference của array, React coi như không có thay đổi và không re-render. Luôn tạo bản copy mới khi update array hoặc object trong state. `key` kiểu string hoàn toàn hợp lệ.",
     "en": "React compares new and old state with `Object.is`. Because `push` keeps the same array reference, React sees no change and skips the re-render. Always create a new copy when updating arrays or objects in state. String keys are perfectly valid."
    }
   },
@@ -595,7 +595,7 @@
    "type": "multi",
    "topic": "html",
    "q": {
-    "vi": "Những phần tử nào là phần tử ngữ nghĩa dùng để đánh dấu vùng của trang (landmark)? Chọn tất cả đáp án đúng (Select all that apply).",
+    "vi": "Những element nào là semantic element dùng để đánh dấu vùng của trang (landmark)? Chọn tất cả đáp án đúng.",
     "en": "Which of these are semantic elements that mark page regions (landmarks)? Select all that apply."
    },
    "options": [
@@ -626,7 +626,7 @@
     3
    ],
    "explain": {
-    "vi": "`<nav>`, `<main>` và `<footer>` đều ánh xạ tới landmark (navigation, main, contentinfo) giúp người dùng trình đọc màn hình nhảy nhanh giữa các vùng. `<span>` và `<div>` là phần tử chung không có ý nghĩa ngữ nghĩa.",
+    "vi": "`<nav>`, `<main>` và `<footer>` đều map tới landmark (navigation, main, contentinfo) giúp người dùng screen reader nhảy nhanh giữa các vùng. `<span>` và `<div>` là element chung không có ý nghĩa semantic.",
     "en": "`<nav>`, `<main>` and `<footer>` map to landmarks (navigation, main, contentinfo) that let screen reader users jump between regions. `<span>` and `<div>` are generic elements with no semantic meaning."
    }
   },
@@ -634,7 +634,7 @@
    "type": "output",
    "topic": "typescript",
    "q": {
-    "vi": "Đoạn code này in ra gì khi được biên dịch và chạy?",
+    "vi": "Đoạn code này in ra gì khi được compile và chạy?",
     "en": "What does this code log once compiled and run?"
    },
    "code": "type Status = 'idle' | 'loading'\n\nconst s: Status = 'idle'\nconsole.log(typeof s)",
@@ -660,7 +660,7 @@
     0
    ],
    "explain": {
-    "vi": "Kiểu TypeScript bị xóa hoàn toàn khi biên dịch (type erasure); lúc chạy chỉ còn `const s = 'idle'`. `typeof` là toán tử runtime của JavaScript nên trả về `\"string\"`. Tên `Status` không tồn tại ở runtime.",
+    "vi": "Type của TypeScript bị xóa hoàn toàn khi compile (type erasure); lúc chạy chỉ còn `const s = 'idle'`. `typeof` là operator runtime của JavaScript nên trả về `\"string\"`. Tên `Status` không tồn tại ở runtime.",
     "en": "TypeScript types are erased at compile time (type erasure); at runtime only `const s = 'idle'` remains. `typeof` is the JavaScript runtime operator, so it returns `\"string\"`. The name `Status` does not exist at runtime."
    }
   }

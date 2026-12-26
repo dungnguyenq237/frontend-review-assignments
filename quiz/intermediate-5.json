@@ -33,7 +33,7 @@
     1
    ],
    "explain": {
-    "vi": "`structuredClone` sao chép sâu nên `b.n` là object độc lập và vẫn bằng 1 sau khi sửa `a`. Spread `{ ...a }` chỉ sao chép nông: `c.n` vẫn trỏ cùng object với `a.n` nên thấy giá trị 2. `structuredClone` còn giữ đúng kiểu `Date` (khác với `JSON.parse(JSON.stringify())` biến Date thành chuỗi), nên `instanceof Date` là `true`.",
+    "vi": "`structuredClone` deep copy nên `b.n` là object độc lập và vẫn bằng 1 sau khi sửa `a`. Spread `{ ...a }` chỉ shallow copy: `c.n` vẫn trỏ cùng object với `a.n` nên thấy giá trị 2. `structuredClone` còn giữ đúng type `Date` (khác với `JSON.parse(JSON.stringify())` biến Date thành string), nên `instanceof Date` là `true`.",
     "en": "`structuredClone` makes a deep copy, so `b.n` is an independent object and stays 1 after `a` changes. The spread `{ ...a }` is shallow: `c.n` still points at the same object as `a.n`, so it sees 2. `structuredClone` also preserves `Date` instances (unlike `JSON.parse(JSON.stringify())`, which turns them into strings), so `instanceof Date` is `true`."
    }
   },
@@ -58,7 +58,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. `useMemo` chỉ là tối ưu hiệu năng, không phải đảm bảo ngữ nghĩa: React có thể bỏ cache (ví dụ để giải phóng bộ nhớ hoặc trong một số trường hợp phát triển). Vì vậy code phải đúng ngay cả khi không có `useMemo`; đừng dùng nó để giữ danh tính giá trị cho logic bắt buộc.",
+    "vi": "Sai. `useMemo` chỉ là performance optimization, không phải semantic guarantee: React có thể bỏ cache (ví dụ để giải phóng memory hoặc trong một số trường hợp development). Vì vậy code phải đúng ngay cả khi không có `useMemo`; đừng dùng nó để giữ identity của giá trị cho logic bắt buộc.",
     "en": "False. `useMemo` is only a performance optimization, not a semantic guarantee: React may discard the cache (for example to free memory, or in some development scenarios). Your code must stay correct even without `useMemo`, so do not rely on it to keep a value's identity for required logic."
    }
   },
@@ -66,7 +66,7 @@
    "type": "output",
    "topic": "typescript",
    "q": {
-    "vi": "Đoạn TypeScript sau in ra gì khi biên dịch và chạy bằng Node?",
+    "vi": "Đoạn TypeScript sau in ra gì khi compile và chạy bằng Node?",
     "en": "What does this TypeScript print after compiling and running on Node?"
    },
    "code": "class User {\n  constructor(private name: string, public age = 30) {}\n}\n\nconst u = new User(\"An\");\nconsole.log(JSON.stringify(u), Object.keys(u).length);",
@@ -92,7 +92,7 @@
     2
    ],
    "explain": {
-    "vi": "`private` của TypeScript chỉ tồn tại lúc biên dịch và bị xóa khỏi JavaScript sinh ra. Cú pháp parameter property sinh ra `this.name = name` và `this.age = age`, nên cả hai là thuộc tính thường: `JSON.stringify` thấy cả hai và `Object.keys` trả về 2 khóa. Muốn riêng tư thật sự ở runtime phải dùng `#name`.",
+    "vi": "`private` của TypeScript chỉ tồn tại lúc compile time và bị xóa khỏi JavaScript output. Cú pháp parameter property sinh ra `this.name = name` và `this.age = age`, nên cả hai là property thường: `JSON.stringify` thấy cả hai và `Object.keys` trả về 2 key. Muốn private thật sự ở runtime phải dùng `#name`.",
     "en": "TypeScript's `private` exists only at compile time and is erased from the emitted JavaScript. Parameter properties compile to `this.name = name` and `this.age = age`, so both become ordinary properties: `JSON.stringify` sees both and `Object.keys` returns 2 keys. For real runtime privacy you need `#name`."
    }
   },
@@ -105,15 +105,15 @@
    },
    "options": [
     {
-     "vi": "Mảng `[state, formAction, isPending]`",
+     "vi": "Array `[state, formAction, isPending]`",
      "en": "An array `[state, formAction, isPending]`"
     },
     {
-     "vi": "Mảng `[state, setState]` giống `useState`",
+     "vi": "Array `[state, setState]` giống `useState`",
      "en": "An array `[state, setState]` like `useState`"
     },
     {
-     "vi": "Mảng `[formAction, formData]`",
+     "vi": "Array `[formAction, formData]`",
      "en": "An array `[formAction, formData]`"
     },
     {
@@ -125,7 +125,7 @@
     0
    ],
    "explain": {
-    "vi": "Hook trả về state hiện tại (kết quả lần chạy action gần nhất), một `formAction` để đưa vào `<form action>` và cờ `isPending` cho biết action đang chạy. Nó không có setter như `useState`, cũng không trả object `{ data, error, loading }` như các thư viện fetch; những dạng đó là của thư viện khác.",
+    "vi": "Hook trả về state hiện tại (kết quả lần chạy action gần nhất), một `formAction` để đưa vào `<form action>` và flag `isPending` cho biết action đang chạy. Nó không có setter như `useState`, cũng không trả object `{ data, error, loading }` như các thư viện fetch; những dạng đó là của library khác.",
     "en": "The hook returns the current state (the result of the last action run), a `formAction` to pass to `<form action>`, and an `isPending` flag telling whether the action is running. It has no setter like `useState` and does not return a `{ data, error, loading }` object; that shape belongs to data-fetching libraries."
    }
   },
@@ -133,25 +133,25 @@
    "type": "bug",
    "topic": "react",
    "q": {
-    "vi": "Người dùng gõ từ khóa mới nhưng danh sách kết quả không đổi theo. Cách sửa đầy đủ nhất là gì?",
+    "vi": "Người dùng gõ keyword mới nhưng danh sách kết quả không đổi theo. Cách sửa đầy đủ nhất là gì?",
     "en": "Users type a new search term but the results never follow it. What is the most complete fix?"
    },
    "code": "function Search({ query }) {\n  const [results, setResults] = useState([]);\n\n  useEffect(() => {\n    fetch(\"/api/search?q=\" + query)\n      .then((res) => res.json())\n      .then(setResults);\n  }, []);\n\n  return <List items={results} />;\n}",
    "options": [
     {
-     "vi": "Thêm `results` vào mảng dependency",
+     "vi": "Thêm `results` vào dependency array",
      "en": "Add `results` to the dependency array"
     },
     {
-     "vi": "Bỏ hẳn mảng dependency để effect chạy mỗi lần render",
+     "vi": "Bỏ hẳn dependency array để effect chạy mỗi lần render",
      "en": "Remove the dependency array so the effect runs on every render"
     },
     {
-     "vi": "Chuyển lời gọi `fetch` ra thân component, ngoài `useEffect`",
+     "vi": "Chuyển lời gọi `fetch` ra body component, ngoài `useEffect`",
      "en": "Move the `fetch` call into the component body, outside `useEffect`"
     },
     {
-     "vi": "Thêm `query` vào mảng dependency và dọn dẹp (AbortController hoặc cờ bỏ qua) để phản hồi cũ không ghi đè phản hồi mới",
+     "vi": "Thêm `query` vào dependency array và cleanup (AbortController hoặc flag bỏ qua) để response cũ không ghi đè response mới",
      "en": "Add `query` to the dependency array and clean up (AbortController or an ignore flag) so a stale response cannot overwrite a newer one"
     }
    ],
@@ -159,7 +159,7 @@
     3
    ],
    "explain": {
-    "vi": "Mảng `[]` khiến effect chỉ chạy một lần với `query` ban đầu. Thêm `query` làm effect chạy lại, và hàm cleanup hủy request cũ để tránh race condition khi các phản hồi về lộn thứ tự. Thêm `results` hoặc bỏ mảng dependency gây vòng lặp vô hạn vì `setResults` kích hoạt render, còn fetch trong thân component sẽ gọi mạng mỗi lần render.",
+    "vi": "Dependency array `[]` khiến effect chỉ chạy một lần với `query` ban đầu. Thêm `query` làm effect chạy lại, và hàm cleanup cancel request cũ để tránh race condition khi các response về lộn thứ tự. Thêm `results` hoặc bỏ dependency array gây infinite loop vì `setResults` trigger render, còn fetch trong body component sẽ gọi network mỗi lần render.",
     "en": "The `[]` array makes the effect run only once with the initial `query`. Adding `query` re-runs it, and a cleanup that aborts the old request prevents the race where responses arrive out of order. Adding `results` or removing the array creates an infinite loop because `setResults` triggers a render, and fetching in the component body would hit the network on every render."
    }
   },
@@ -172,11 +172,11 @@
    },
    "options": [
     {
-     "vi": "Đọc `params` như một object đồng bộ trong Client Component",
+     "vi": "Đọc `params` như một object synchronous trong Client Component",
      "en": "Reading `params` as a synchronous object inside a Client Component"
     },
     {
-     "vi": "Kiểm tra hợp lệ `params` ở runtime cho mỗi request",
+     "vi": "Validate `params` ở runtime cho mỗi request",
      "en": "Validating request `params` at runtime on every request"
     },
     {
@@ -184,7 +184,7 @@
      "en": "Returning the list of dynamic segment values to pre-render at build time"
     },
     {
-     "vi": "Đặt giá trị mặc định cho `searchParams` của trang",
+     "vi": "Đặt default value cho `searchParams` của trang",
      "en": "Setting default values for a page's `searchParams`"
     }
    ],
@@ -192,7 +192,7 @@
     2
    ],
    "explain": {
-    "vi": "Hàm này được export từ `page` hoặc `layout` có dynamic segment (ví dụ `[slug]`) và trả về mảng các bộ `params` để Next.js dựng sẵn thành HTML tĩnh lúc build. Các giá trị không có trong danh sách vẫn được render theo yêu cầu (mặc định `dynamicParams` là `true`). Nó không đọc `params` và không validate request.",
+    "vi": "Hàm này được export từ `page` hoặc `layout` có dynamic segment (ví dụ `[slug]`) và trả về array các bộ `params` để Next.js generate sẵn thành static HTML lúc build. Các giá trị không có trong danh sách vẫn được render on-demand (mặc định `dynamicParams` là `true`). Nó không đọc `params` và không validate request.",
     "en": "It is exported from a `page` or `layout` with a dynamic segment (such as `[slug]`) and returns an array of `params` objects so Next.js can pre-render them as static HTML at build time. Values not in the list are still rendered on demand (`dynamicParams` defaults to `true`). It does not read `params` and does not validate requests."
    }
   },
@@ -205,15 +205,15 @@
    },
    "options": [
     {
-     "vi": "Chỉ page đang render chúng mới gọi được, nên kiểm tra quyền và validate đầu vào là không bắt buộc",
+     "vi": "Chỉ page đang render chúng mới gọi được, nên check authorization và validate input là không bắt buộc",
      "en": "Only the page that renders them can call them, so auth checks and input validation are optional"
     },
     {
-     "vi": "Có thể truyền cho prop `action` của `<form>`",
+     "vi": "Có thể pass cho prop `action` của `<form>`",
      "en": "They can be passed to the `action` prop of a `<form>`"
     },
     {
-     "vi": "Được phơi ra như endpoint HTTP, nên phải kiểm tra xác thực và validate đầu vào bên trong action",
+     "vi": "Được expose như HTTP endpoint, nên phải check authentication và validate input bên trong action",
      "en": "They are exposed as HTTP endpoints, so authentication and input validation must happen inside the action"
     },
     {
@@ -221,7 +221,7 @@
      "en": "They can only be declared inside Client Components"
     },
     {
-     "vi": "Có thể đánh dấu bằng `\"use server\"` ở đầu file hoặc ở đầu thân hàm async",
+     "vi": "Có thể đánh dấu bằng `\"use server\"` ở đầu file hoặc ở đầu body của async function",
      "en": "They can be marked with `\"use server\"` at the top of a file or at the top of an async function body"
     }
    ],
@@ -231,7 +231,7 @@
     4
    ],
    "explain": {
-    "vi": "Server Action thực chất là endpoint POST do Next.js tạo; kẻ tấn công có thể gọi trực tiếp với dữ liệu tùy ý, nên phải xác thực và validate trong action như với mọi API. Chúng dùng được với `<form action>` và khai báo bằng `\"use server\"` ở đầu file hoặc hàm inline trong Server Component. Chúng không bị giới hạn trong Client Component.",
+    "vi": "Server Action thực chất là POST endpoint do Next.js tạo; attacker có thể gọi trực tiếp với data tùy ý, nên phải authenticate và validate trong action như với mọi API. Chúng dùng được với `<form action>` và khai báo bằng `\"use server\"` ở đầu file hoặc inline function trong Server Component. Chúng không bị giới hạn trong Client Component.",
     "en": "A Server Action is really a POST endpoint generated by Next.js; an attacker can call it directly with arbitrary data, so you must authenticate and validate inside the action just like any API. They work with `<form action>` and are declared with `\"use server\"` at file level or as inline functions in Server Components. They are not limited to Client Components."
    }
   },
@@ -244,19 +244,19 @@
    },
    "options": [
     {
-     "vi": "Component chỉ render lại khi giá trị `count` được chọn thay đổi (so sánh bằng `Object.is`)",
+     "vi": "Component chỉ re-render khi giá trị `count` được chọn thay đổi (so sánh bằng `Object.is`)",
      "en": "The component only re-renders when the selected `count` value changes (compared with `Object.is`)"
     },
     {
-     "vi": "Selector làm state của store trở nên bất biến",
+     "vi": "Selector làm state của store trở nên immutable",
      "en": "The selector makes the store state immutable"
     },
     {
-     "vi": "Selector chạy trên server để giảm kích thước bundle",
+     "vi": "Selector chạy trên server để giảm bundle size",
      "en": "The selector runs on the server to shrink the bundle"
     },
     {
-     "vi": "Selector tự động memo hóa toàn bộ JSX của component",
+     "vi": "Selector tự động memoize toàn bộ JSX của component",
      "en": "The selector automatically memoizes the component's whole JSX"
     }
    ],
@@ -264,7 +264,7 @@
     0
    ],
    "explain": {
-    "vi": "Zustand so sánh kết quả selector giữa các lần cập nhật; nếu không đổi thì component không bị render lại. Gọi `useStore()` không selector đăng ký toàn bộ store nên mọi thay đổi (kể cả field không dùng) đều gây render. Selector không ép bất biến, không chạy ở server và không memo JSX.",
+    "vi": "Zustand so sánh kết quả selector giữa các lần update; nếu không đổi thì component không bị re-render. Gọi `useStore()` không selector subscribe toàn bộ store nên mọi thay đổi (kể cả field không dùng) đều gây re-render. Selector không ép immutable, không chạy ở server và không memoize JSX.",
     "en": "Zustand compares the selector's result between updates, and if it is unchanged the component does not re-render. Calling `useStore()` without a selector subscribes to the whole store, so every change (even to unused fields) causes a render. A selector does not enforce immutability, does not run on the server and does not memoize JSX."
    }
   },
@@ -272,7 +272,7 @@
    "type": "output",
    "topic": "state-management",
    "q": {
-    "vi": "Đoạn code cập nhật state bất biến này in ra gì?",
+    "vi": "Đoạn code update state immutable này in ra gì?",
     "en": "What does this immutable state update print?"
    },
    "code": "const prev = { user: { name: \"An\" }, tags: [\"a\"] };\nconst next = { ...prev, tags: [...prev.tags, \"b\"] };\n\nconsole.log(\n  prev.user === next.user,\n  prev.tags === next.tags,\n  prev.tags.length\n);",
@@ -298,7 +298,7 @@
     3
    ],
    "explain": {
-    "vi": "Spread chỉ sao chép các khóa cấp trên cùng: `user` không được thay nên `next.user` vẫn là cùng tham chiếu (`true`), cho phép React/Redux nhận ra phần đó không đổi (structural sharing). `tags` được tạo mảng mới nên khác tham chiếu (`false`), và mảng cũ không bị sửa nên `prev.tags.length` vẫn là 1.",
+    "vi": "Spread chỉ shallow copy các key cấp trên cùng: `user` không được thay nên `next.user` vẫn là cùng reference (`true`), cho phép React/Redux nhận ra phần đó không đổi (structural sharing). `tags` được tạo array mới nên khác reference (`false`), và array cũ không bị mutate nên `prev.tags.length` vẫn là 1.",
     "en": "Spread copies only the top-level keys: `user` is not replaced, so `next.user` is the same reference (`true`), which lets React or Redux see that part as unchanged (structural sharing). `tags` gets a brand-new array so the references differ (`false`), and the old array is untouched so `prev.tags.length` stays 1."
    }
   },
@@ -306,16 +306,16 @@
    "type": "single",
    "topic": "micro-frontend",
    "q": {
-    "vi": "Hai micro-frontend do hai team khác nhau sở hữu cần thông báo cho nhau (ví dụ \"đã thêm vào giỏ hàng\"). Cách nào giữ mức độ phụ thuộc thấp nhất?",
+    "vi": "Hai micro-frontend do hai team khác nhau sở hữu cần thông báo cho nhau (ví dụ \"đã thêm vào giỏ hàng\"). Cách nào giữ coupling thấp nhất?",
     "en": "Two micro-frontends owned by different teams need to notify each other (for example \"item added to cart\"). Which approach keeps coupling lowest?"
    },
    "options": [
     {
-     "vi": "Import module store nội bộ của team kia và sửa trực tiếp",
+     "vi": "Import internal store module của team kia và sửa trực tiếp",
      "en": "Import the other team's internal store module and mutate it directly"
     },
     {
-     "vi": "Phát một sự kiện có tài liệu hợp đồng rõ ràng (ví dụ `CustomEvent` hoặc pub/sub nhỏ) để bên nào quan tâm thì lắng nghe",
+     "vi": "Phát một event có contract được document rõ ràng (ví dụ `CustomEvent` hoặc pub/sub nhỏ) để bên nào quan tâm thì listen",
      "en": "Publish a documented event contract (for example a `CustomEvent` or small pub/sub) that interested parties can subscribe to"
     },
     {
@@ -323,7 +323,7 @@
      "en": "Share one Redux store that every team adds reducers to"
     },
     {
-     "vi": "Gọi hàm trên `window.otherApp.internalState` do team kia để lộ",
+     "vi": "Gọi function trên `window.otherApp.internalState` do team kia expose",
      "en": "Call functions on a `window.otherApp.internalState` that the other team happens to expose"
     }
    ],
@@ -331,7 +331,7 @@
     1
    ],
    "explain": {
-    "vi": "Sự kiện với hợp đồng (tên sự kiện và payload) cho phép các app deploy độc lập, chỉ phụ thuộc vào hợp đồng chứ không vào cách cài đặt. Import store nội bộ, chia sẻ một Redux store hay dựa vào biến global không có hợp đồng đều khiến thay đổi nội bộ của một team có thể làm hỏng team kia và buộc phải deploy đồng bộ.",
+    "vi": "Event với contract (tên event và payload) cho phép các app deploy độc lập, chỉ phụ thuộc vào contract chứ không vào implementation. Import store nội bộ, share một Redux store hay dựa vào biến global không có contract đều khiến thay đổi nội bộ của một team có thể làm hỏng team kia và buộc phải deploy đồng bộ.",
     "en": "An event with a defined contract (event name and payload) lets apps deploy independently while depending only on the contract, not on implementation details. Importing an internal store, sharing one Redux store, or relying on an informal global all let one team's internal change break another team and force lockstep deployments."
    }
   },
@@ -339,12 +339,12 @@
    "type": "single",
    "topic": "performance",
    "q": {
-    "vi": "Một click handler chạy 400 ms code đồng bộ làm INP kém. Thay đổi nào hiệu quả nhất?",
+    "vi": "Một click handler chạy 400 ms code synchronous làm INP kém. Thay đổi nào hiệu quả nhất?",
     "en": "A click handler runs 400 ms of synchronous work and hurts INP. Which change helps most?"
    },
    "options": [
     {
-     "vi": "Thêm từ khóa `async` vào handler",
+     "vi": "Thêm keyword `async` vào handler",
      "en": "Add the `async` keyword to the handler"
     },
     {
@@ -352,7 +352,7 @@
      "en": "Increase the page's `Cache-Control` `max-age`"
     },
     {
-     "vi": "Chia công việc thành các phần nhỏ và nhường main thread (ví dụ `scheduler.yield()` hoặc `setTimeout`) để trình duyệt vẽ phản hồi trước",
+     "vi": "Chia công việc thành các phần nhỏ và yield main thread (ví dụ `scheduler.yield()` hoặc `setTimeout`) để browser paint phản hồi trước",
      "en": "Split the work into chunks and yield to the main thread (for example `scheduler.yield()` or `setTimeout`) so the browser can paint feedback first"
     },
     {
@@ -364,7 +364,7 @@
     2
    ],
    "explain": {
-    "vi": "INP đo thời gian từ lúc tương tác tới khi frame tiếp theo được vẽ; vòng lặp đồng bộ dài chiếm main thread nên không frame nào được vẽ. Chia nhỏ và nhường quyền điều khiển cho phép trình duyệt cập nhật UI sớm. `async` không chuyển code đồng bộ sang thread khác, còn cache và lazy-load ảnh không liên quan tới độ trễ handler.",
+    "vi": "INP đo thời gian từ lúc interaction tới khi frame tiếp theo được paint; loop synchronous dài chiếm main thread nên không frame nào được paint. Chia nhỏ và yield cho phép browser update UI sớm. `async` không chuyển code synchronous sang thread khác, còn cache và lazy-load ảnh không liên quan tới latency của handler.",
     "en": "INP measures the time from the interaction until the next frame is painted; a long synchronous loop holds the main thread so no frame can be painted. Chunking and yielding lets the browser update the UI early. `async` does not move synchronous code to another thread, and HTTP caching or lazy-loading images does not affect handler latency."
    }
   },
@@ -372,13 +372,13 @@
    "type": "bug",
    "topic": "performance",
    "q": {
-    "vi": "Vòng lặp này rất chậm khi có hàng trăm phần tử. Vấn đề chính là gì?",
+    "vi": "Loop này rất chậm khi có hàng trăm element. Vấn đề chính là gì?",
     "en": "This loop is very slow with hundreds of items. What is the main problem?"
    },
    "code": "for (const item of items) {\n  const el = document.getElementById(item.id);\n  el.style.width = el.offsetWidth + 10 + \"px\";\n}",
    "options": [
     {
-     "vi": "Đọc (`offsetWidth`) và ghi (`style.width`) xen kẽ buộc trình duyệt tính lại layout đồng bộ mỗi vòng; nên đọc hết trước rồi mới ghi",
+     "vi": "Read (`offsetWidth`) và write (`style.width`) xen kẽ buộc browser tính lại layout synchronous mỗi vòng; nên read hết trước rồi mới write",
      "en": "Reads (`offsetWidth`) and writes (`style.width`) are interleaved, forcing a synchronous layout on every iteration; read everything first, then write"
     },
     {
@@ -386,7 +386,7 @@
      "en": "`getElementById` is slower than `querySelectorAll` and should be replaced"
     },
     {
-     "vi": "`offsetWidth` trả về chuỗi nên phép `+ 10` bị nối chuỗi",
+     "vi": "`offsetWidth` trả về string nên phép `+ 10` bị nối string",
      "en": "`offsetWidth` returns a string so `+ 10` concatenates"
     },
     {
@@ -398,7 +398,7 @@
     0
    ],
    "explain": {
-    "vi": "Sau mỗi lần ghi style, layout bị đánh dấu là dirty; lần đọc `offsetWidth` tiếp theo buộc trình duyệt tính lại layout ngay (layout thrashing). Gom tất cả lần đọc vào một mảng, rồi ghi hàng loạt (hoặc dùng `requestAnimationFrame`). `getElementById` thực ra rất nhanh, `offsetWidth` trả về số, và `setAttribute` không có lợi thế.",
+    "vi": "Sau mỗi lần write style, layout bị đánh dấu là dirty; lần read `offsetWidth` tiếp theo buộc browser tính lại layout ngay (layout thrashing). Gom tất cả lần read vào một array, rồi write hàng loạt (hoặc dùng `requestAnimationFrame`). `getElementById` thực ra rất nhanh, `offsetWidth` trả về number, và `setAttribute` không có lợi thế.",
     "en": "After each style write the layout is marked dirty, and the next `offsetWidth` read forces the browser to recalculate layout immediately (layout thrashing). Batch all reads first, then do the writes (or use `requestAnimationFrame`). `getElementById` is actually very fast, `offsetWidth` returns a number, and `setAttribute` gives no advantage."
    }
   },
@@ -406,7 +406,7 @@
    "type": "tf",
    "topic": "performance",
    "q": {
-    "vi": "Thêm `loading=\"lazy\"` cho ảnh là phần tử LCP của trang sẽ giúp cải thiện LCP.",
+    "vi": "Thêm `loading=\"lazy\"` cho ảnh là element LCP của trang sẽ giúp cải thiện LCP.",
     "en": "Adding `loading=\"lazy\"` to the image that is the page's LCP element will improve LCP."
    },
    "options": [
@@ -423,7 +423,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. Ảnh lazy chỉ được tải sau khi trình duyệt biết vị trí của nó qua layout, nên ảnh LCP phía trên màn hình bị trễ. Chỉ lazy-load ảnh nằm dưới màn hình; ảnh LCP nên được tải sớm, ví dụ với `fetchpriority=\"high\"` hoặc `<link rel=\"preload\">`.",
+    "vi": "Sai. Ảnh lazy chỉ được load sau khi browser biết vị trí của nó qua layout, nên ảnh LCP phía trên màn hình (above the fold) bị trễ. Chỉ lazy-load ảnh nằm dưới màn hình; ảnh LCP nên được load sớm, ví dụ với `fetchpriority=\"high\"` hoặc `<link rel=\"preload\">`.",
     "en": "False. A lazy image is only fetched once the browser knows via layout that it is near the viewport, so an above-the-fold LCP image gets delayed. Lazy-load only images below the fold; the LCP image should load early, for example with `fetchpriority=\"high\"` or `<link rel=\"preload\">`."
    }
   },
@@ -431,12 +431,12 @@
    "type": "single",
    "topic": "seo",
    "q": {
-    "vi": "Trong App Router, cách nào đặt `<title>` phụ thuộc tham số route (ví dụ tên sản phẩm) và có mặt ngay trong HTML trả về?",
+    "vi": "Trong App Router, cách nào đặt `<title>` phụ thuộc route param (ví dụ tên sản phẩm) và có mặt ngay trong HTML response?",
     "en": "In the App Router, how do you set a `<title>` that depends on a route param (such as a product name) and is present in the initial HTML?"
    },
    "options": [
     {
-     "vi": "Export hàm `generateMetadata({ params })` trong page hoặc layout và trả về `{ title }`",
+     "vi": "Export function `generateMetadata({ params })` trong page hoặc layout và trả về `{ title }`",
      "en": "Export a `generateMetadata({ params })` function from the page or layout and return `{ title }`"
     },
     {
@@ -448,7 +448,7 @@
      "en": "Use `<Head>` from `next/head` inside the page"
     },
     {
-     "vi": "Export object tĩnh `metadata` có đọc `params`",
+     "vi": "Export static object `metadata` có đọc `params`",
      "en": "Export a static `metadata` object that reads `params`"
     }
    ],
@@ -456,7 +456,7 @@
     0
    ],
    "explain": {
-    "vi": "`generateMetadata` chạy trên server (và có thể `await` dữ liệu), nên thẻ `<title>` nằm sẵn trong HTML cho crawler và bản xem trước chia sẻ link. Gán `document.title` trong `useEffect` chỉ xảy ra sau khi hydrate; `next/head` thuộc Pages Router; còn object `metadata` tĩnh không truy cập được `params`.",
+    "vi": "`generateMetadata` chạy trên server (và có thể `await` data), nên tag `<title>` nằm sẵn trong HTML cho crawler và link preview khi share. Gán `document.title` trong `useEffect` chỉ xảy ra sau khi hydrate; `next/head` thuộc Pages Router; còn static object `metadata` không truy cập được `params`.",
     "en": "`generateMetadata` runs on the server (and can `await` data), so the `<title>` is already in the HTML for crawlers and link previews. Setting `document.title` in `useEffect` only happens after hydration; `next/head` belongs to the Pages Router; and a static `metadata` object cannot access `params`."
    }
   },
@@ -469,19 +469,19 @@
    },
    "options": [
     {
-     "vi": "Để minify và làm rối code dependency cho bản production",
+     "vi": "Để minify và obfuscate code dependency cho bản production",
      "en": "To minify and obfuscate dependency code for production"
     },
     {
-     "vi": "Để kiểm tra kiểu của dependency bằng `tsc`",
+     "vi": "Để type-check dependency bằng `tsc`",
      "en": "To type-check dependencies with `tsc`"
     },
     {
-     "vi": "Để thay dependency bằng cài đặt có sẵn của trình duyệt",
+     "vi": "Để thay dependency bằng implementation có sẵn của browser",
      "en": "To replace dependencies with built-in browser implementations"
     },
     {
-     "vi": "Chuyển các package CommonJS/UMD sang ESM và gộp package có nhiều module nhỏ thành ít file, tránh hàng trăm request",
+     "vi": "Convert các package CommonJS/UMD sang ESM và gộp package có nhiều module nhỏ thành ít file, tránh hàng trăm request",
      "en": "To convert CommonJS/UMD packages to ESM and merge packages with many small modules into few files, avoiding hundreds of requests"
     }
    ],
@@ -489,7 +489,7 @@
     3
    ],
    "explain": {
-    "vi": "Dev server của Vite phục vụ code của bạn dưới dạng ES module gốc, nhưng nhiều package trên npm là CommonJS hoặc có hàng trăm file nhỏ (ví dụ `lodash-es`). esbuild pre-bundle chúng một lần và cache lại, giúp dev khởi động nhanh và trình duyệt chỉ gửi ít request. Việc này không minify, không kiểm tra kiểu và không thay thế dependency.",
+    "vi": "Dev server của Vite serve code của bạn dưới dạng native ES module, nhưng nhiều package trên npm là CommonJS hoặc có hàng trăm file nhỏ (ví dụ `lodash-es`). esbuild pre-bundle chúng một lần và cache lại, giúp dev khởi động nhanh và browser chỉ gửi ít request. Việc này không minify, không type-check và không thay thế dependency.",
     "en": "Vite's dev server serves your code as native ES modules, but many npm packages are CommonJS or consist of hundreds of tiny files (for example `lodash-es`). esbuild pre-bundles them once and caches the result, so startup is fast and the browser sends few requests. It does not minify, type-check or replace dependencies."
    }
   },
@@ -497,17 +497,17 @@
    "type": "bug",
    "topic": "html",
    "q": {
-    "vi": "Bấm nút \"Help\" lại làm form bị gửi đi. Cách sửa đúng là gì?",
+    "vi": "Click nút \"Help\" lại làm form bị submit. Cách sửa đúng là gì?",
     "en": "Clicking the \"Help\" button unexpectedly submits the form. What is the correct fix?"
    },
    "code": "<form action=\"/save\">\n  <input name=\"q\">\n  <button onclick=\"openHelp()\">Help</button>\n  <button>Save</button>\n</form>",
    "options": [
     {
-     "vi": "Thuộc tính `onclick` không được hỗ trợ trên `<button>`",
+     "vi": "Attribute `onclick` không được hỗ trợ trên `<button>`",
      "en": "The `onclick` attribute is not supported on `<button>`"
     },
     {
-     "vi": "Form cần `method=\"post\"` nếu không các nút sẽ không làm gì",
+     "vi": "Form cần `method=\"post\"` nếu không các button sẽ không làm gì",
      "en": "The form needs `method=\"post\"` or buttons do nothing"
     },
     {
@@ -515,7 +515,7 @@
      "en": "A `<button>` inside a form defaults to `type=\"submit\"`; add `type=\"button\"` to the Help button"
     },
     {
-     "vi": "Đặt hai nút trong cùng một form là HTML không hợp lệ",
+     "vi": "Đặt hai button trong cùng một form là HTML không hợp lệ",
      "en": "Having two buttons in one form is invalid HTML"
     }
    ],
@@ -523,7 +523,7 @@
     2
    ],
    "explain": {
-    "vi": "Giá trị mặc định của `type` trên `<button>` là `submit`, nên nút không khai báo type trong form sẽ gửi form sau khi chạy `onclick`. Thêm `type=\"button\"` để nút chỉ chạy script (hoặc gọi `event.preventDefault()`). `onclick` hợp lệ, `method` mặc định là GET và vẫn gửi được, và một form có thể chứa nhiều nút.",
+    "vi": "Default value của `type` trên `<button>` là `submit`, nên button không khai báo type trong form sẽ submit form sau khi chạy `onclick`. Thêm `type=\"button\"` để button chỉ chạy script (hoặc gọi `event.preventDefault()`). `onclick` hợp lệ, `method` mặc định là GET và vẫn submit được, và một form có thể chứa nhiều button.",
     "en": "The default `type` of a `<button>` is `submit`, so an untyped button in a form submits it after running `onclick`. Add `type=\"button\"` so it only runs script (or call `event.preventDefault()`). `onclick` is valid, `method` defaults to GET and still submits, and a form may contain many buttons."
    }
   },
@@ -531,7 +531,7 @@
    "type": "output",
    "topic": "css",
    "q": {
-    "vi": "Chữ trong đoạn văn có màu gì?",
+    "vi": "Text trong paragraph có màu gì?",
     "en": "What colour is the paragraph text?"
    },
    "code": "<div class=\"box\" id=\"a\">\n  <p class=\"item\">Hello</p>\n</div>\n\n<style>\n  :is(#a, .b) p { color: red; }\n  div.box p.item { color: blue; }\n</style>",
@@ -545,11 +545,11 @@
      "en": "Blue"
     },
     {
-     "vi": "Đen (màu mặc định) vì hai luật triệt tiêu nhau",
+     "vi": "Đen (màu mặc định) vì hai rule triệt tiêu nhau",
      "en": "Black (the default) because the two rules cancel out"
     },
     {
-     "vi": "Tùy luật nào viết sau trong file vì độ ưu tiên bằng nhau",
+     "vi": "Tùy rule nào viết sau trong file vì specificity bằng nhau",
      "en": "Whichever rule comes last in the file, since specificity is equal"
     }
    ],
@@ -557,7 +557,7 @@
     0
    ],
    "explain": {
-    "vi": "Độ ưu tiên của `:is()` bằng đối số cụ thể nhất trong danh sách (ở đây `#a`), bất kể đối số nào thực sự khớp. Luật đầu có độ ưu tiên (1,0,1) với một ID, còn luật thứ hai là (0,2,2) chỉ gồm class và thẻ. Cột ID được so sánh trước nên màu đỏ thắng; hai luật không bằng nhau nên thứ tự viết không quyết định.",
+    "vi": "Specificity của `:is()` bằng argument cụ thể nhất trong danh sách (ở đây `#a`), bất kể argument nào thực sự match. Rule đầu có specificity (1,0,1) với một ID, còn rule thứ hai là (0,2,2) chỉ gồm class và tag. Cột ID được so sánh trước nên màu đỏ thắng; hai rule không bằng nhau nên thứ tự viết không quyết định.",
     "en": "The specificity of `:is()` equals that of its most specific argument (here `#a`), regardless of which argument actually matches. The first rule is (1,0,1) with an ID, the second is (0,2,2) with only classes and elements. The ID column is compared first, so red wins; the rules are not equal, so source order does not decide."
    }
   },
@@ -565,7 +565,7 @@
    "type": "multi",
    "topic": "css",
    "q": {
-    "vi": "Với những giá trị `position` nào thì các offset `top`, `right`, `bottom`, `left` có tác dụng? Chọn tất cả đáp án đúng (Select all that apply).",
+    "vi": "Với những giá trị `position` nào thì các offset `top`, `right`, `bottom`, `left` có tác dụng? Chọn tất cả đáp án đúng.",
     "en": "For which `position` values do the `top`, `right`, `bottom` and `left` offsets have an effect? Select all that apply."
    },
    "options": [
@@ -597,7 +597,7 @@
     4
    ],
    "explain": {
-    "vi": "Offset chỉ áp dụng cho phần tử đã được định vị: `relative` dịch so với vị trí thường, `absolute` và `fixed` đặt theo khối chứa hoặc viewport, `sticky` dùng offset làm ngưỡng dính. Với `static` (mặc định) các offset bị bỏ qua hoàn toàn.",
+    "vi": "Offset chỉ áp dụng cho element đã được positioned: `relative` dịch so với vị trí thường, `absolute` và `fixed` đặt theo containing block hoặc viewport, `sticky` dùng offset làm threshold để dính. Với `static` (mặc định) các offset bị ignore hoàn toàn.",
     "en": "Offsets only apply to positioned elements: `relative` shifts from the normal position, `absolute` and `fixed` place against the containing block or viewport, and `sticky` uses the offset as its sticking threshold. With `static` (the default) the offsets are ignored completely."
    }
   },
@@ -610,15 +610,15 @@
    },
    "options": [
     {
-     "vi": "Trình duyệt thực thi CORS; server đồng ý bằng các header phản hồi như `Access-Control-Allow-Origin`",
+     "vi": "Browser enforce CORS; server đồng ý bằng các response header như `Access-Control-Allow-Origin`",
      "en": "The browser enforces CORS; the server opts in using response headers such as `Access-Control-Allow-Origin`"
     },
     {
-     "vi": "CORS chặn cả các client không phải trình duyệt như `curl` gọi API",
+     "vi": "CORS chặn cả các client không phải browser như `curl` gọi API",
      "en": "CORS also blocks non-browser clients such as `curl` from calling the API"
     },
     {
-     "vi": "Request cross-origin `POST` với `Content-Type: application/json` kích hoạt preflight `OPTIONS`",
+     "vi": "Request cross-origin `POST` với `Content-Type: application/json` trigger preflight `OPTIONS`",
      "en": "A cross-origin `POST` with `Content-Type: application/json` triggers a preflight `OPTIONS` request"
     },
     {
@@ -631,7 +631,7 @@
     2
    ],
    "explain": {
-    "vi": "CORS là chính sách do trình duyệt áp dụng; server chỉ tuyên bố origin nào được phép. `Content-Type: application/json` không thuộc nhóm \"simple\" nên trình duyệt gửi `OPTIONS` trước. `curl` bỏ qua CORS hoàn toàn, và với request có credentials, wildcard `*` bị từ chối: server phải trả đúng origin cụ thể cùng `Access-Control-Allow-Credentials: true`.",
+    "vi": "CORS là policy do browser enforce; server chỉ khai báo origin nào được phép. `Content-Type: application/json` không thuộc nhóm \"simple\" nên browser gửi `OPTIONS` trước. `curl` bỏ qua CORS hoàn toàn, và với request có credentials, wildcard `*` bị reject: server phải trả đúng origin cụ thể cùng `Access-Control-Allow-Credentials: true`.",
     "en": "CORS is a policy applied by the browser; the server merely declares which origins are allowed. `Content-Type: application/json` is not a \"simple\" type, so the browser sends an `OPTIONS` preflight first. `curl` ignores CORS entirely, and for credentialed requests the wildcard `*` is rejected: the server must echo a specific origin along with `Access-Control-Allow-Credentials: true`."
    }
   },
@@ -656,7 +656,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. `no-cache` cho phép lưu response nhưng bắt buộc xác thực lại với server (ví dụ bằng `ETag`) trước khi dùng. Muốn cấm hoàn toàn việc lưu trữ phải dùng `no-store`, thường áp dụng cho dữ liệu nhạy cảm.",
+    "vi": "Sai. `no-cache` cho phép lưu response nhưng bắt buộc revalidate với server (ví dụ bằng `ETag`) trước khi dùng. Muốn cấm hoàn toàn việc lưu trữ phải dùng `no-store`, thường áp dụng cho dữ liệu nhạy cảm.",
     "en": "False. `no-cache` allows the response to be stored but requires revalidation with the server (for example via `ETag`) before it is reused. To forbid storing altogether you need `no-store`, typically used for sensitive data."
    }
   }
