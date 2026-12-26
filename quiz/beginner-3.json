@@ -7,7 +7,7 @@
    "type": "single",
    "topic": "frontend-essentials",
    "q": {
-    "vi": "Cơ chế lưu trữ nào của trình duyệt được tự động gắn vào mọi HTTP request gửi tới đúng domain của nó?",
+    "vi": "Cơ chế storage nào của browser được tự động gắn vào mọi HTTP request gửi tới đúng domain của nó?",
     "en": "Which browser storage mechanism is automatically attached to every HTTP request sent to its own domain?"
    },
    "options": [
@@ -32,7 +32,7 @@
     2
    ],
    "explain": {
-    "vi": "Cookie được trình duyệt tự gửi lên server qua header `Cookie` trong các request cùng domain (và path/điều kiện SameSite phù hợp), nên hay được dùng cho session. `localStorage`, `sessionStorage` và `IndexedDB` chỉ được đọc bằng JavaScript và không bao giờ tự đi kèm request.",
+    "vi": "Cookie được browser tự gửi lên server qua header `Cookie` trong các request cùng domain (và path/điều kiện SameSite phù hợp), nên hay được dùng cho session. `localStorage`, `sessionStorage` và `IndexedDB` chỉ đọc được bằng JavaScript và không bao giờ tự đi kèm request.",
     "en": "The browser automatically sends cookies in the `Cookie` header on matching same-domain requests (subject to path and SameSite rules), which is why they are used for sessions. `localStorage`, `sessionStorage` and `IndexedDB` are only readable from JavaScript and are never attached to requests on their own."
    }
   },
@@ -40,7 +40,7 @@
    "type": "tf",
    "topic": "html",
    "q": {
-    "vi": "Một thẻ `<button>` nằm trong `<form>` mà không khai báo thuộc tính `type` sẽ hoạt động như nút submit.",
+    "vi": "Một thẻ `<button>` nằm trong `<form>` mà không khai báo attribute `type` sẽ hoạt động như nút submit.",
     "en": "A `<button>` inside a `<form>` with no `type` attribute behaves as a submit button."
    },
    "options": [
@@ -57,7 +57,7 @@
     0
    ],
    "explain": {
-    "vi": "Đúng. Giá trị mặc định của `type` trên `<button>` là `submit`, nên bấm vào sẽ gửi form (và tải lại trang nếu không chặn). Với nút chỉ để chạy JavaScript trong form, nên viết rõ `type=\"button\"` để tránh submit ngoài ý muốn.",
+    "vi": "Đúng. Giá trị mặc định của `type` trên `<button>` là `submit`, nên click vào sẽ submit form (và reload trang nếu không chặn). Với nút chỉ để chạy JavaScript trong form, nên viết rõ `type=\"button\"` để tránh submit ngoài ý muốn.",
     "en": "True. The default value of `type` on a `<button>` is `submit`, so clicking it submits the form (and reloads the page unless prevented). For buttons that only run JavaScript inside a form, write `type=\"button\"` explicitly to avoid accidental submits."
    }
   },
@@ -65,7 +65,7 @@
    "type": "bug",
    "topic": "react",
    "q": {
-    "vi": "Bấm nút thì `console.log` in số tăng dần, nhưng giao diện luôn hiển thị \"Clicked 0 times\". Vì sao?",
+    "vi": "Click nút thì `console.log` in số tăng dần, nhưng UI luôn hiển thị \"Clicked 0 times\". Vì sao?",
     "en": "Clicking the button logs increasing numbers, but the UI always shows \"Clicked 0 times\". Why?"
    },
    "code": "function Counter() {\n  let count = 0;\n\n  return (\n    <button\n      onClick={() => {\n        count++;\n        console.log(count);\n      }}\n    >\n      Clicked {count} times\n    </button>\n  );\n}",
@@ -75,11 +75,11 @@
      "en": "You must write lowercase `onclick` instead of `onClick` in JSX"
     },
     {
-     "vi": "JSX không cho hiển thị biến trong nội dung văn bản",
+     "vi": "JSX không cho hiển thị biến trong text",
      "en": "JSX does not allow displaying variables in text content"
     },
     {
-     "vi": "`count` chỉ là biến cục bộ: thay đổi nó không kích hoạt render lại và nó bị khởi tạo lại mỗi lần render; cần dùng `useState`",
+     "vi": "`count` chỉ là biến local: thay đổi nó không trigger re-render và nó bị khởi tạo lại mỗi lần render; cần dùng `useState`",
      "en": "`count` is a plain local variable: changing it does not trigger a re-render and it is re-initialised on every render; use `useState`"
     },
     {
@@ -91,7 +91,7 @@
     2
    ],
    "explain": {
-    "vi": "React chỉ render lại khi state hoặc props đổi. Biến `let count` nằm trong thân hàm sẽ chạy lại từ 0 ở mỗi lần render và việc tăng nó không báo cho React biết. Dùng `const [count, setCount] = useState(0)` và gọi `setCount(count + 1)`. `onClick` đúng cú pháp JSX và `{count}` hiển thị biến bình thường.",
+    "vi": "React chỉ re-render khi state hoặc props đổi. Biến `let count` nằm trong thân function sẽ chạy lại từ 0 ở mỗi lần render và việc tăng nó không báo cho React biết. Dùng `const [count, setCount] = useState(0)` và gọi `setCount(count + 1)`. `onClick` đúng cú pháp JSX và `{count}` hiển thị biến bình thường.",
     "en": "React only re-renders when state or props change. A `let count` inside the function body restarts from 0 on every render and incrementing it never notifies React. Use `const [count, setCount] = useState(0)` and call `setCount(count + 1)`. `onClick` is the correct JSX syntax and `{count}` displays variables just fine."
    }
   },
@@ -117,7 +117,7 @@
      "en": "AB undefined"
     },
     {
-     "vi": "Lỗi biên dịch vì `id` có thể là number",
+     "vi": "Lỗi compile vì `id` có thể là number",
      "en": "Compile error because `id` could be a number"
     }
    ],
@@ -125,7 +125,7 @@
     0
    ],
    "explain": {
-    "vi": "Nhờ type narrowing, trong nhánh `typeof id === \"string\"` TypeScript hiểu `id` là string nên gọi được `toUpperCase()`; phần còn lại `id` là number nên `toFixed(1)` hợp lệ. Kết quả: \"AB\" và \"3.0\" (chuỗi do `toFixed` trả về). Không có lỗi biên dịch vì mọi nhánh đã được thu hẹp kiểu.",
+    "vi": "Nhờ type narrowing, trong branch `typeof id === \"string\"` TypeScript hiểu `id` là string nên gọi được `toUpperCase()`; phần còn lại `id` là number nên `toFixed(1)` hợp lệ. Kết quả: \"AB\" và \"3.0\" (string do `toFixed` trả về). Không có lỗi compile vì mọi branch đã được narrow.",
     "en": "Thanks to type narrowing, inside the `typeof id === \"string\"` branch TypeScript knows `id` is a string so `toUpperCase()` is allowed; afterwards `id` is a number so `toFixed(1)` is valid. The result is \"AB\" and \"3.0\" (a string returned by `toFixed`). There is no compile error because every branch has been narrowed."
    }
   },
@@ -133,7 +133,7 @@
    "type": "multi",
    "topic": "frontend-essentials",
    "q": {
-    "vi": "API nào sau đây do trình duyệt (Web APIs) cung cấp, chứ không phải một phần của chính ngôn ngữ JavaScript (ECMAScript)? Chọn tất cả đáp án đúng.",
+    "vi": "API nào sau đây do browser (Web APIs) cung cấp, chứ không phải một phần của chính ngôn ngữ JavaScript (ECMAScript)? Chọn tất cả đáp án đúng.",
     "en": "Which of the following are provided by the browser (Web APIs) rather than being part of the JavaScript language itself (ECMAScript)? Select all that apply."
    },
    "options": [
@@ -164,7 +164,7 @@
     4
    ],
    "explain": {
-    "vi": "`fetch`, `setTimeout` và `localStorage` thuộc các đặc tả nền tảng web (Fetch, HTML), môi trường chạy mới cung cấp chúng. `Promise` và `Array.prototype.map` được định nghĩa trong chuẩn ECMAScript nên có ở mọi engine JavaScript. Một số runtime ngoài trình duyệt như Node.js cũng cài lại một vài API web này.",
+    "vi": "`fetch`, `setTimeout` và `localStorage` thuộc các spec của web platform (Fetch, HTML), runtime mới cung cấp chúng. `Promise` và `Array.prototype.map` được định nghĩa trong chuẩn ECMAScript nên có ở mọi engine JavaScript. Một số runtime ngoài browser như Node.js cũng implement lại một vài API web này.",
     "en": "`fetch`, `setTimeout` and `localStorage` come from web platform specifications (Fetch, HTML) and are supplied by the host environment. `Promise` and `Array.prototype.map` are defined by the ECMAScript standard, so every JavaScript engine has them. Some non-browser runtimes such as Node.js re-implement a few of these web APIs."
    }
   },
@@ -172,7 +172,7 @@
    "type": "single",
    "topic": "react",
    "q": {
-    "vi": "Bạn cần giữ một giá trị tồn tại qua các lần render, nhưng việc thay đổi giá trị đó KHÔNG được làm component render lại. Nên dùng gì?",
+    "vi": "Bạn cần giữ một giá trị tồn tại qua các lần render, nhưng việc thay đổi giá trị đó KHÔNG được làm component re-render. Nên dùng gì?",
     "en": "You need a value that survives between renders, but changing it must NOT trigger a re-render. What should you use?"
    },
    "options": [
@@ -197,7 +197,7 @@
     3
    ],
    "explain": {
-    "vi": "`useRef` trả về một object `{ current }` ổn định giữa các lần render; gán `ref.current` không kích hoạt render lại, phù hợp để lưu timer id hoặc DOM node. `useState` luôn lên lịch render khi setter được gọi, `useMemo` chỉ cache kết quả tính toán, còn `useEffect` để chạy side effect chứ không lưu giá trị.",
+    "vi": "`useRef` trả về một object `{ current }` ổn định giữa các lần render; gán `ref.current` không trigger re-render, phù hợp để lưu timer id hoặc DOM node. `useState` luôn schedule re-render khi setter được gọi, `useMemo` chỉ cache kết quả tính toán, còn `useEffect` để chạy side effect chứ không lưu giá trị.",
     "en": "`useRef` returns a stable `{ current }` object across renders, and assigning `ref.current` does not schedule a re-render, which suits timer ids or DOM nodes. `useState` always schedules a render when its setter runs, `useMemo` only caches a computed result, and `useEffect` runs side effects rather than storing values."
    }
   },
@@ -205,7 +205,7 @@
    "type": "output",
    "topic": "css",
    "q": {
-    "vi": "Với `box-sizing` mặc định, tổng chiều rộng mà box này chiếm trên màn hình (tính từ mép border bên trái đến mép border bên phải) là bao nhiêu?",
+    "vi": "Với `box-sizing` mặc định, tổng width mà box này chiếm trên màn hình (tính từ mép border bên trái đến mép border bên phải) là bao nhiêu?",
     "en": "With the default `box-sizing`, what is the total horizontal space this box takes on screen (from its left border edge to its right border edge)?"
    },
    "code": "<style>\n  .box {\n    width: 200px;\n    padding: 20px;\n    border: 5px solid black;\n  }\n</style>\n<div class=\"box\">Hello</div>",
@@ -231,7 +231,7 @@
     3
    ],
    "explain": {
-    "vi": "Mặc định `box-sizing: content-box` nên `width: 200px` chỉ là chiều rộng vùng nội dung. Tổng = 200 + padding 20 × 2 + border 5 × 2 = 250px. Nếu đặt `box-sizing: border-box` thì chính `width` sẽ bao gồm padding và border, và tổng chỉ còn 200px.",
+    "vi": "Mặc định `box-sizing: content-box` nên `width: 200px` chỉ là width của vùng content. Tổng = 200 + padding 20 × 2 + border 5 × 2 = 250px. Nếu đặt `box-sizing: border-box` thì chính `width` sẽ bao gồm padding và border, và tổng chỉ còn 200px.",
     "en": "The default `box-sizing: content-box` means `width: 200px` is only the content area. Total = 200 + padding 20 × 2 + border 5 × 2 = 250px. With `box-sizing: border-box` the `width` itself would include padding and border, giving only 200px in total."
    }
   },
@@ -244,11 +244,11 @@
    },
    "options": [
     {
-     "vi": "Chứa toàn bộ logic nghiệp vụ của mọi team trong một codebase duy nhất",
+     "vi": "Chứa toàn bộ business logic của mọi team trong một codebase duy nhất",
      "en": "Contains the business logic of every team in a single codebase"
     },
     {
-     "vi": "Biên dịch mọi micro-frontend thành một bundle duy nhất lúc build nên các team không thể deploy riêng",
+     "vi": "Compile mọi micro-frontend thành một bundle duy nhất lúc build nên các team không thể deploy riêng",
      "en": "Compiles all micro-frontends into a single bundle at build time so teams cannot deploy separately"
     },
     {
@@ -256,7 +256,7 @@
      "en": "Loads and composes the independently deployed micro-frontends into one page and handles shared concerns such as routing and layout"
     },
     {
-     "vi": "Thay thế engine render của trình duyệt bằng engine riêng",
+     "vi": "Thay thế engine render của browser bằng engine riêng",
      "en": "Replaces the browser rendering engine with a custom one"
     }
    ],
@@ -264,7 +264,7 @@
     2
    ],
    "explain": {
-    "vi": "Shell là lớp mỏng quyết định micro-frontend nào hiển thị ở route nào, tải chúng lúc chạy (runtime) và cung cấp phần chung như điều hướng, layout, xác thực. Nó không chứa logic của từng team; nếu gom tất cả vào một bundle lúc build thì mất đi lợi ích chính là deploy độc lập.",
+    "vi": "Shell là lớp mỏng quyết định micro-frontend nào hiển thị ở route nào, load chúng lúc runtime và cung cấp phần chung như navigation, layout, authentication. Nó không chứa logic của từng team; nếu gom tất cả vào một bundle lúc build thì mất đi lợi ích chính là deploy độc lập.",
     "en": "The shell is a thin layer that decides which micro-frontend shows on which route, loads them at runtime, and provides shared pieces such as navigation, layout and authentication. It does not hold each team's logic, and bundling everything at build time would defeat the main benefit: independent deployment."
    }
   },
@@ -272,7 +272,7 @@
    "type": "single",
    "topic": "seo",
    "q": {
-    "vi": "Thẻ meta robots nào yêu cầu công cụ tìm kiếm KHÔNG hiển thị trang này trong kết quả tìm kiếm?",
+    "vi": "Thẻ meta robots nào yêu cầu search engine KHÔNG hiển thị trang này trong search results?",
     "en": "Which robots meta tag asks search engines NOT to show this page in search results?"
    },
    "options": [
@@ -297,7 +297,7 @@
     0
    ],
    "explain": {
-    "vi": "`noindex` báo cho công cụ tìm kiếm không đưa trang vào chỉ mục. `nofollow` chỉ bảo bot không đi theo các liên kết trên trang, trang vẫn có thể được index. Thẻ `description` chỉ gợi ý đoạn mô tả, còn `viewport` dành cho hiển thị trên thiết bị và không hiểu giá trị `noindex`.",
+    "vi": "`noindex` báo cho search engine không đưa trang vào index. `nofollow` chỉ bảo bot không follow các link trên trang, trang vẫn có thể được index. Thẻ `description` chỉ gợi ý đoạn mô tả, còn `viewport` dành cho hiển thị trên thiết bị và không hiểu giá trị `noindex`.",
     "en": "`noindex` tells search engines not to put the page in their index. `nofollow` only tells bots not to follow the links on the page, so the page can still be indexed. The `description` tag only suggests a snippet, and `viewport` is about device rendering and does not understand `noindex`."
    }
   },
@@ -331,7 +331,7 @@
     0
    ],
    "explain": {
-    "vi": "Action `inc` trả về object mới có `count` tăng 1, nên số đầu là 1. Action không nhận ra rơi vào nhánh `default` và trả về nguyên `state` cũ, nên số thứ hai vẫn là 5. Reducer luôn phải trả về state hiện tại cho action lạ, nếu không state sẽ thành `undefined`.",
+    "vi": "Action `inc` trả về object mới có `count` tăng 1, nên số đầu là 1. Action không nhận ra rơi vào branch `default` và trả về nguyên `state` cũ, nên số thứ hai vẫn là 5. Reducer luôn phải trả về state hiện tại cho action lạ, nếu không state sẽ thành `undefined`.",
     "en": "The `inc` action returns a new object with `count` increased by 1, so the first number is 1. An unknown action hits the `default` branch and returns the existing `state` untouched, so the second number stays 5. A reducer must always return the current state for unknown actions, otherwise state becomes `undefined`."
    }
   },
@@ -356,7 +356,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. Chỉ `interface` hỗ trợ declaration merging; khai báo hai `type` alias cùng tên gây lỗi `Duplicate identifier` (TS2300). Nếu cần mở rộng sau này (ví dụ bổ sung kiểu cho thư viện), hãy dùng `interface`; muốn ghép kiểu với `type` thì dùng giao (`&`).",
+    "vi": "Sai. Chỉ `interface` hỗ trợ declaration merging; khai báo hai `type` alias cùng tên gây lỗi `Duplicate identifier` (TS2300). Nếu cần mở rộng sau này (ví dụ bổ sung type cho thư viện), hãy dùng `interface`; muốn ghép type với `type` thì dùng intersection (`&`).",
     "en": "False. Only `interface` supports declaration merging; declaring two `type` aliases with the same name produces a `Duplicate identifier` error (TS2300). Use `interface` when you need later augmentation (for example to extend a library type), or combine `type` aliases with an intersection (`&`)."
    }
   },
@@ -369,23 +369,23 @@
    },
    "options": [
     {
-     "vi": "Component con có thể gán `props.title = \"Mới\"` để cập nhật giá trị ở component cha",
+     "vi": "Child component có thể gán `props.title = \"Mới\"` để cập nhật giá trị ở parent component",
      "en": "Component con có thể gán `props.title = \"Mới\"` để cập nhật giá trị ở component cha"
     },
     {
-     "vi": "Props có thể chứa hàm, giúp component con thông báo ngược lại cho component cha",
+     "vi": "Props có thể chứa function, giúp child component thông báo ngược lại cho parent component",
      "en": "Props có thể chứa hàm, giúp component con thông báo ngược lại cho component cha"
     },
     {
-     "vi": "Props chỉ có thể là chuỗi",
+     "vi": "Props chỉ có thể là string",
      "en": "Props chỉ có thể là chuỗi"
     },
     {
-     "vi": "Props là chỉ-đọc bên trong component nhận chúng",
+     "vi": "Props là read-only bên trong component nhận chúng",
      "en": "Props là chỉ-đọc bên trong component nhận chúng"
     },
     {
-     "vi": "Dữ liệu qua props chảy một chiều từ cha xuống con",
+     "vi": "Data qua props chảy một chiều từ parent xuống child",
      "en": "Dữ liệu qua props chảy một chiều từ cha xuống con"
     }
    ],
@@ -395,7 +395,7 @@
     4
    ],
    "explain": {
-    "vi": "Props là đầu vào chỉ-đọc: component không được sửa chúng, và dữ liệu chảy một chiều từ cha xuống con. Muốn con báo ngược lên cha, cha truyền một hàm callback qua props. Props có thể là bất kỳ giá trị JavaScript nào (số, object, mảng, hàm, JSX), không giới hạn chuỗi.",
+    "vi": "Props là input read-only: component không được sửa chúng, và data chảy một chiều từ parent xuống child. Muốn child báo ngược lên parent, parent truyền một callback qua props. Props có thể là bất kỳ giá trị JavaScript nào (number, object, array, function, JSX), không giới hạn string.",
     "en": "Props are read-only inputs: a component must not modify them, and data flows one way from parent to child. To let a child notify its parent, the parent passes a callback function through props. Props can be any JavaScript value (numbers, objects, arrays, functions, JSX), not just strings."
    }
   },
@@ -420,7 +420,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. Lazy loading trì hoãn việc tải ảnh cho đến khi trình duyệt biết nó sắp vào viewport, nên với ảnh LCP nằm trên màn hình đầu tiên nó làm LCP chậm hơn. Với ảnh hero hãy tải sớm (`fetchpriority=\"high\"` hoặc preload); chỉ nên lazy load ảnh nằm dưới màn hình đầu tiên.",
+    "vi": "Sai. Lazy loading trì hoãn việc load ảnh cho đến khi browser biết nó sắp vào viewport, nên với ảnh LCP nằm trên màn hình đầu tiên nó làm LCP chậm hơn. Với ảnh hero hãy load sớm (`fetchpriority=\"high\"` hoặc preload); chỉ nên lazy load ảnh nằm dưới màn hình đầu tiên.",
     "en": "False. Lazy loading delays the image until the browser knows it is about to enter the viewport, so for an above-the-fold LCP image it makes LCP slower. Load hero images early (`fetchpriority=\"high\"` or a preload) and reserve lazy loading for images below the first screen."
    }
   },
@@ -453,7 +453,7 @@
     2
    ],
    "explain": {
-    "vi": "Redux chỉ cho đổi state thông qua `dispatch` một action; store chạy reducer với state hiện tại và action để tạo state mới, rồi thông báo cho subscriber. Gán trực tiếp vào `getState()` phá vỡ tính bất biến và không kích hoạt cập nhật; gọi reducer thủ công không thay đổi store thật; `useState` quản lý state cục bộ, không liên quan tới store.",
+    "vi": "Redux chỉ cho đổi state thông qua `dispatch` một action; store chạy reducer với state hiện tại và action để tạo state mới, rồi notify các subscriber. Gán trực tiếp vào `getState()` phá vỡ immutability và không trigger update; gọi reducer thủ công không thay đổi store thật; `useState` quản lý local state, không liên quan tới store.",
     "en": "Redux only allows state changes by dispatching an action; the store runs the reducer with the current state and that action to produce the new state, then notifies subscribers. Mutating `getState()` directly breaks immutability and triggers no update, calling a reducer by hand does not change the real store, and `useState` manages local state unrelated to the store."
    }
   },
@@ -466,7 +466,7 @@
    },
    "options": [
     {
-     "vi": "Khóa `package.json` để không ai sửa được",
+     "vi": "Lock `package.json` để không ai sửa được",
      "en": "Locks `package.json` so nobody can edit it"
     },
     {
@@ -478,7 +478,7 @@
      "en": "Stores secret API keys for private packages"
     },
     {
-     "vi": "Ghi lại chính xác phiên bản đã resolve của toàn bộ cây dependency để mọi lần cài đặt cho kết quả giống nhau",
+     "vi": "Ghi lại chính xác version đã resolve của toàn bộ dependency tree để mọi lần install cho kết quả giống nhau",
      "en": "Records the exact resolved versions of the whole dependency tree so every install produces the same result"
     }
    ],
@@ -486,7 +486,7 @@
     3
    ],
    "explain": {
-    "vi": "`package.json` chỉ ghi khoảng phiên bản (ví dụ `^1.2.0`), còn `package-lock.json` ghim phiên bản cụ thể của cả dependency gián tiếp cùng mã hash, giúp máy dev và CI cài giống hệt nhau (`npm ci` dựa vào đó). Các script nằm trong `package.json` và không nên lưu bí mật trong lockfile.",
+    "vi": "`package.json` chỉ ghi version range (ví dụ `^1.2.0`), còn `package-lock.json` pin version cụ thể của cả transitive dependency cùng mã hash, giúp máy dev và CI install giống hệt nhau (`npm ci` dựa vào đó). Các script nằm trong `package.json` và không nên lưu secret trong lockfile.",
     "en": "`package.json` only records version ranges (such as `^1.2.0`), while `package-lock.json` pins concrete versions of all transitive dependencies with integrity hashes, so developer machines and CI install identical trees (`npm ci` relies on it). Scripts live in `package.json`, and secrets do not belong in a lockfile."
    }
   },
@@ -500,11 +500,11 @@
    "code": "const prices = [12, 8, 20];\nconst total = 0;\n\nprices.forEach((p) => {\n  total += p;\n});\n\nconsole.log(total);",
    "options": [
     {
-     "vi": "`forEach` không đọc được phần tử mảng nên `p` luôn là `undefined`",
+     "vi": "`forEach` không đọc được phần tử array nên `p` luôn là `undefined`",
      "en": "`forEach` cannot read array elements, so `p` is always `undefined`"
     },
     {
-     "vi": "`total` khai báo bằng `const` nên `total += p` ném `TypeError: Assignment to constant variable`; cần đổi sang `let`",
+     "vi": "`total` khai báo bằng `const` nên `total += p` throw `TypeError: Assignment to constant variable`; cần đổi sang `let`",
      "en": "`total` is declared with `const`, so `total += p` throws `TypeError: Assignment to constant variable`; change it to `let`"
     },
     {
@@ -512,7 +512,7 @@
      "en": "`console.log` must be placed inside the `forEach` callback"
     },
     {
-     "vi": "Toán tử `+=` không dùng được với số, phải viết `total = total + p`",
+     "vi": "Operator `+=` không dùng được với number, phải viết `total = total + p`",
      "en": "The `+=` operator does not work with numbers; it must be written `total = total + p`"
     }
    ],
@@ -520,7 +520,7 @@
     1
    ],
    "explain": {
-    "vi": "`const` ngăn gán lại biến, nên phép cộng dồn `total += p` ném lỗi ngay ở phần tử đầu tiên. Dùng `let total = 0` là đủ. `forEach` truyền phần tử vào `p` bình thường, vị trí `console.log` không gây lỗi, và `total = total + p` cũng là phép gán lại nên vẫn lỗi với `const`.",
+    "vi": "`const` ngăn reassign biến, nên phép cộng dồn `total += p` throw lỗi ngay ở phần tử đầu tiên. Dùng `let total = 0` là đủ. `forEach` truyền phần tử vào `p` bình thường, vị trí `console.log` không gây lỗi, và `total = total + p` cũng là reassign nên vẫn lỗi với `const`.",
     "en": "`const` prevents reassignment, so the accumulating `total += p` throws on the very first element. Using `let total = 0` fixes it. `forEach` passes elements to `p` normally, the position of `console.log` does not cause an error, and `total = total + p` is also a reassignment, so it would still fail with `const`."
    }
   },
@@ -554,7 +554,7 @@
     1
    ],
    "explain": {
-    "vi": "`sort()` không có hàm so sánh sẽ chuyển các phần tử thành chuỗi rồi so theo thứ tự từ điển: \"1\" < \"10\" < \"5\". Vì vậy kết quả là [1, 10, 5], không phải thứ tự số. Muốn sắp xếp theo số phải truyền `(a, b) => a - b`. Ngoài ra `sort` thay đổi mảng gốc tại chỗ.",
+    "vi": "`sort()` không có hàm so sánh sẽ convert các phần tử thành string rồi so theo thứ tự từ điển: \"1\" < \"10\" < \"5\". Vì vậy kết quả là [1, 10, 5], không phải thứ tự số. Muốn sort theo số phải truyền `(a, b) => a - b`. Ngoài ra `sort` mutate array gốc tại chỗ.",
     "en": "Without a comparator, `sort()` converts elements to strings and compares them lexicographically: \"1\" < \"10\" < \"5\". So the result is [1, 10, 5] rather than numeric order. To sort numerically you must pass `(a, b) => a - b`. Also note that `sort` mutates the original array in place."
    }
   },
@@ -587,7 +587,7 @@
     1
    ],
    "explain": {
-    "vi": "`layout.tsx` bọc các route con, được giữ nguyên (state, DOM) khi người dùng điều hướng giữa các trang bên trong nó, nên rất hợp cho header hay sidebar. `page.tsx` chỉ là UI riêng của một route, `loading.tsx` là fallback Suspense và `error.tsx` là error boundary; còn `template.tsx` mới là file mount lại mỗi lần điều hướng.",
+    "vi": "`layout.tsx` bọc các route con, được giữ nguyên (state, DOM) khi người dùng điều hướng giữa các trang bên trong nó, nên rất hợp cho header hay sidebar. `page.tsx` chỉ là UI riêng của một route, `loading.tsx` là Suspense fallback và `error.tsx` là error boundary; còn `template.tsx` mới là file mount lại mỗi lần điều hướng.",
     "en": "`layout.tsx` wraps child routes and is preserved (state and DOM) while users navigate between pages inside it, which makes it ideal for headers or sidebars. `page.tsx` is just the unique UI of one route, `loading.tsx` is a Suspense fallback and `error.tsx` is an error boundary; `template.tsx` is the file that re-mounts on every navigation."
    }
   },
@@ -595,13 +595,13 @@
    "type": "bug",
    "topic": "css",
    "q": {
-    "vi": "Dev muốn căn giữa badge theo chiều ngang trong khối cha, nhưng badge vẫn dính trái và chỉ rộng bằng chữ. Nguyên nhân là gì?",
+    "vi": "Dev muốn căn giữa badge theo chiều ngang trong container cha, nhưng badge vẫn dính trái và chỉ rộng bằng chữ. Nguyên nhân là gì?",
     "en": "The developer wants to center the badge horizontally inside its parent, but it stays on the left and is only as wide as its text. What is the cause?"
    },
    "code": "<span class=\"badge\">New</span>\n\n<style>\n  .badge {\n    width: 120px;\n    margin: 0 auto;\n    background: gold;\n  }\n</style>",
    "options": [
     {
-     "vi": "`<span>` là phần tử inline nên `width` và `margin: auto` theo chiều ngang bị bỏ qua; cần `display: block` (hoặc `inline-block` kèm `text-align: center` ở cha)",
+     "vi": "`<span>` là element inline nên `width` và `margin: auto` theo chiều ngang bị bỏ qua; cần `display: block` (hoặc `inline-block` kèm `text-align: center` ở cha)",
      "en": "`<span>` is an inline element, so `width` and horizontal `margin: auto` are ignored; it needs `display: block` (or `inline-block` with `text-align: center` on the parent)"
     },
     {
@@ -621,7 +621,7 @@
     0
    ],
    "explain": {
-    "vi": "Phần tử inline không nhận `width`, `height` và margin auto theo chiều ngang. Chuyển sang `display: block` cùng `width` cố định thì `margin: 0 auto` sẽ căn giữa. `margin: auto` hoạt động tốt với block có width, không cần flex hay đơn vị phần trăm, và `float` vốn mặc định đã là `none`.",
+    "vi": "Element inline không nhận `width`, `height` và margin auto theo chiều ngang. Chuyển sang `display: block` cùng `width` cố định thì `margin: 0 auto` sẽ căn giữa. `margin: auto` hoạt động tốt với block có width, không cần flex hay đơn vị phần trăm, và `float` vốn mặc định đã là `none`.",
     "en": "Inline elements ignore `width`, `height` and horizontal auto margins. Switching to `display: block` with a fixed `width` lets `margin: 0 auto` center it. Auto margins work on any block with a width, with no need for flex or percentages, and `float` is already `none` by default."
    }
   },
@@ -629,7 +629,7 @@
    "type": "multi",
    "topic": "html",
    "q": {
-    "vi": "Những giá trị nào sau đây là giá trị hợp lệ của thuộc tính `type` trên thẻ `<input>`? Chọn tất cả đáp án đúng.",
+    "vi": "Những giá trị nào sau đây là valid value của attribute `type` trên thẻ `<input>`? Chọn tất cả đáp án đúng.",
     "en": "Which of the following are valid values for the `type` attribute of an `<input>` element? Select all that apply."
    },
    "options": [
@@ -665,7 +665,7 @@
     5
    ],
    "explain": {
-    "vi": "`email`, `range`, `color` và `date` đều là kiểu input chuẩn của HTML5. Không có `phone` (kiểu đúng là `tel`) và cũng không có `textbox` (kiểu đúng là `text`). Khi giá trị `type` không hợp lệ, trình duyệt lặng lẽ coi nó như `text`, nên lỗi này không báo gì cả.",
+    "vi": "`email`, `range`, `color` và `date` đều là input type chuẩn của HTML5. Không có `phone` (type đúng là `tel`) và cũng không có `textbox` (type đúng là `text`). Khi giá trị `type` không hợp lệ, browser lặng lẽ coi nó như `text`, nên lỗi này không báo gì cả.",
     "en": "`email`, `range`, `color` and `date` are all standard HTML5 input types. There is no `phone` type (the correct one is `tel`) and no `textbox` type (the correct one is `text`). When the `type` value is invalid the browser silently falls back to `text`, so the mistake produces no warning."
    }
   }

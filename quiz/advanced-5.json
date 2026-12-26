@@ -33,7 +33,7 @@
     2
    ],
    "explain": {
-    "vi": "Callback đầu tiên in \"a\" rồi trả về một Promise. Khi `then` trả về thenable, promise ngoài không resolve ngay mà cần thêm hai microtask (một job để gọi `then` trên promise trả về, một job để nhận kết quả), nên \"b\" bị trễ khoảng ba tick. Chuỗi thứ hai không có độ trễ đó và in \"c\", \"d\", \"e\" liên tiếp, nên \"b\" ra cuối cùng.",
+    "vi": "Callback đầu tiên in \"a\" rồi trả về một Promise. Khi `then` trả về thenable, promise ngoài không resolve ngay mà cần thêm hai microtask (một job để gọi `then` trên promise trả về, một job để nhận kết quả), nên \"b\" bị trễ khoảng ba tick. Chain thứ hai không có độ trễ đó và in \"c\", \"d\", \"e\" liên tiếp, nên \"b\" ra cuối cùng.",
     "en": "The first callback prints \"a\" and returns a Promise. When a `then` callback returns a thenable, the outer promise does not resolve immediately: it needs two extra microtasks (one job to call `then` on the returned promise, one to receive its result), so \"b\" is delayed by about three ticks. The second chain has no such delay and prints \"c\", \"d\", \"e\" back to back, leaving \"b\" last."
    }
   },
@@ -41,24 +41,24 @@
    "type": "single",
    "topic": "typescript",
    "q": {
-    "vi": "Trong hàm bên dưới, `NoInfer<C>` (TypeScript 5.4) có tác dụng gì?\n`function createLight<C extends string>(colors: C[], defaultColor?: NoInfer<C>)`",
+    "vi": "Trong function bên dưới, `NoInfer<C>` (TypeScript 5.4) có tác dụng gì?\n`function createLight<C extends string>(colors: C[], defaultColor?: NoInfer<C>)`",
     "en": "In the function below, what does `NoInfer<C>` (TypeScript 5.4) do?\n`function createLight<C extends string>(colors: C[], defaultColor?: NoInfer<C>)`"
    },
    "options": [
     {
-     "vi": "Tắt kiểm tra kiểu cho tham số `defaultColor` giống như `any`",
+     "vi": "Tắt type checking cho parameter `defaultColor` giống như `any`",
      "en": "Turns off type checking for `defaultColor`, like `any`"
     },
     {
-     "vi": "Đánh dấu `defaultColor` là `readonly` ở bên trong hàm",
+     "vi": "Đánh dấu `defaultColor` là `readonly` ở bên trong function",
      "en": "Marks `defaultColor` as `readonly` inside the function"
     },
     {
-     "vi": "Buộc `C` phải rơi về `string` khi suy luận thất bại",
+     "vi": "Buộc `C` phải fallback về `string` khi inference thất bại",
      "en": "Forces `C` to fall back to `string` when inference fails"
     },
     {
-     "vi": "Ngăn vị trí `defaultColor` đóng góp vào việc suy luận `C`; `C` chỉ suy ra từ `colors`, nên truyền màu không có trong danh sách sẽ báo lỗi",
+     "vi": "Ngăn vị trí `defaultColor` đóng góp vào việc infer `C`; `C` chỉ được infer từ `colors`, nên truyền màu không có trong danh sách sẽ báo lỗi",
      "en": "Stops the `defaultColor` position from contributing to the inference of `C`; `C` is inferred only from `colors`, so a colour missing from the list is an error"
     }
    ],
@@ -66,7 +66,7 @@
     3
    ],
    "explain": {
-    "vi": "Không có `NoInfer`, TypeScript gộp cả hai vị trí làm ứng viên và có thể mở rộng `C` để chứa `\"blue\"`, khiến lỗi bị bỏ lỡ. `NoInfer<C>` giữ nguyên kiểu nhưng báo trình biên dịch đừng dùng vị trí này để suy luận, nên `C` chỉ lấy từ `colors` và đối số `defaultColor` được kiểm tra với nó. Nó không phải `any`, không liên quan `readonly` hay mặc định `string`.",
+    "vi": "Không có `NoInfer`, TypeScript gộp cả hai vị trí làm candidate và có thể widen `C` để chứa `\"blue\"`, khiến lỗi bị bỏ lỡ. `NoInfer<C>` giữ nguyên type nhưng báo compiler đừng dùng vị trí này để infer, nên `C` chỉ lấy từ `colors` và argument `defaultColor` được check với nó. Nó không phải `any`, không liên quan `readonly` hay default `string`.",
     "en": "Without `NoInfer`, TypeScript treats both positions as inference candidates and may widen `C` to include `\"blue\"`, hiding the mistake. `NoInfer<C>` keeps the type but tells the compiler not to infer from this position, so `C` comes only from `colors` and the `defaultColor` argument is checked against it. It is not `any`, nor related to `readonly` or a `string` fallback."
    }
   },
@@ -83,19 +83,19 @@
      "en": "Total JS shipped is always smaller than in an equivalent monolith"
     },
     {
-     "vi": "Phiên bản dependency dùng chung có thể lệch nhau hoặc bị tải trùng nếu cấu hình `singleton`/dải phiên bản sai",
+     "vi": "Version của shared dependency có thể lệch nhau hoặc bị load trùng nếu config `singleton`/version range sai",
      "en": "Shared dependency versions can drift or load twice if `singleton`/version ranges are misconfigured"
     },
     {
-     "vi": "Giữ trải nghiệm nhất quán (design, accessibility, điều hướng) giữa các team cần thêm quy trình điều phối",
+     "vi": "Giữ trải nghiệm nhất quán (design, accessibility, navigation) giữa các team cần thêm quy trình điều phối",
      "en": "Keeping UX (design, accessibility, navigation) consistent across teams needs extra governance"
     },
     {
-     "vi": "Deploy độc lập nghĩa là không còn cần hợp đồng có phiên bản giữa các app",
+     "vi": "Deploy độc lập nghĩa là không còn cần contract có versioning giữa các app",
      "en": "Independent deployment means versioned contracts between apps are no longer needed"
     },
     {
-     "vi": "Ghép nối lúc chạy thêm các request mạng và kiểu lỗi mới, chẳng hạn remote không truy cập được",
+     "vi": "Việc ghép nối lúc runtime thêm các network request và loại lỗi mới, chẳng hạn remote không truy cập được",
      "en": "Runtime composition adds network requests and new failure modes, such as an unreachable remote"
     }
    ],
@@ -105,7 +105,7 @@
     4
    ],
    "explain": {
-    "vi": "Micro-frontend đánh đổi sự tự chủ của team lấy độ phức tạp: dependency dùng chung phải được quản lý phiên bản cẩn thận, UX cần chuẩn chung (thường là design system), và việc tải remote lúc chạy tạo thêm điểm hỏng. Hai phát biểu còn lại sai: bundle thường lớn hơn vì lặp code, và deploy độc lập càng đòi hỏi hợp đồng có phiên bản rõ ràng giữa các app.",
+    "vi": "Micro-frontend đánh đổi sự tự chủ của team lấy độ phức tạp: shared dependency phải được quản lý version cẩn thận, UX cần chuẩn chung (thường là design system), và việc load remote lúc runtime tạo thêm điểm hỏng. Hai phát biểu còn lại sai: bundle thường lớn hơn vì lặp code, và deploy độc lập càng đòi hỏi contract có version rõ ràng giữa các app.",
     "en": "Micro-frontends trade team autonomy for complexity: shared dependencies need careful versioning, UX needs shared standards (usually a design system), and loading remotes at runtime adds failure points. The other two statements are false: bundles are usually larger because of duplicated code, and independent deployment makes explicit versioned contracts between apps even more important."
    }
   },
@@ -113,7 +113,7 @@
    "type": "bug",
    "topic": "nextjs",
    "q": {
-    "vi": "Build ném lỗi \"Functions cannot be passed directly to Client Components\". Nguyên nhân và cách sửa đúng là gì?",
+    "vi": "Build báo lỗi \"Functions cannot be passed directly to Client Components\". Nguyên nhân và cách sửa đúng là gì?",
     "en": "The build throws \"Functions cannot be passed directly to Client Components\". What is the cause and correct fix?"
    },
    "code": "// app/products/page.tsx  (Server Component)\nimport { AddToCart } from \"./add-to-cart\";\n\nexport default async function Page() {\n  return <AddToCart onAdd={(id: string) => console.log(\"added\", id)} />;\n}\n\n// app/products/add-to-cart.tsx\n\"use client\";\nexport function AddToCart({ onAdd }: { onAdd: (id: string) => void }) {\n  return <button onClick={() => onAdd(\"42\")}>Add</button>;\n}",
@@ -127,7 +127,7 @@
      "en": "Add `async` to the arrow function so it can be serialized"
     },
     {
-     "vi": "Props đi từ Server sang Client phải serialize được, hàm inline thì không; hãy dùng Server Action (`\"use server\"`) hoặc chuyển handler vào Client Component",
+     "vi": "Props đi từ Server sang Client phải serialize được, inline function thì không; hãy dùng Server Action (`\"use server\"`) hoặc chuyển handler vào Client Component",
      "en": "Props crossing from Server to Client must be serializable and an inline function is not; use a Server Action (`\"use server\"`) or move the handler into the Client Component"
     },
     {
@@ -139,7 +139,7 @@
     2
    ],
    "explain": {
-    "vi": "Dữ liệu từ Server Component sang Client Component được serialize qua RSC payload; hàm thông thường không serialize được. Ngoại lệ là Server Action (hàm có `\"use server\"`), được chuyển thành tham chiếu có thể gọi lại. Server Component hoàn toàn có thể render Client Component, `async` không làm hàm serialize được, và hook như `useCallback` không dùng được trong Server Component.",
+    "vi": "Data từ Server Component sang Client Component được serialize qua RSC payload; function thông thường không serialize được. Ngoại lệ là Server Action (function có `\"use server\"`), được chuyển thành reference có thể gọi lại. Server Component hoàn toàn có thể render Client Component, `async` không làm function serialize được, và hook như `useCallback` không dùng được trong Server Component.",
     "en": "Data from a Server Component to a Client Component is serialized in the RSC payload, and plain functions cannot be serialized. The exception is a Server Action (a function with `\"use server\"`), which becomes a callable reference. Server Components can freely render Client Components, `async` does not make a function serializable, and hooks like `useCallback` cannot be used in Server Components."
    }
   },
@@ -164,7 +164,7 @@
     0
    ],
    "explain": {
-    "vi": "Đúng. React 19 cho phép function component đọc `ref` trực tiếp từ props, nên `function Input({ ref, ...props })` chuyển tiếp ref được. `forwardRef` vẫn hoạt động nhưng không còn cần thiết cho code mới và dự kiến sẽ bị loại bỏ dần. Điều này không áp dụng cho class component, vốn trả về instance qua ref.",
+    "vi": "Đúng. React 19 cho phép function component đọc `ref` trực tiếp từ props, nên `function Input({ ref, ...props })` forward ref được. `forwardRef` vẫn hoạt động nhưng không còn cần thiết cho code mới và dự kiến sẽ bị deprecate dần. Điều này không áp dụng cho class component, vốn trả về instance qua ref.",
     "en": "True. React 19 lets function components read `ref` directly from props, so `function Input({ ref, ...props })` can forward a ref. `forwardRef` still works but is no longer needed for new code and is expected to be phased out. This does not apply to class components, whose refs point to the instance."
    }
   },
@@ -172,7 +172,7 @@
    "type": "output",
    "topic": "performance",
    "q": {
-    "vi": "Đoạn code memo hóa theo định danh object sau in ra gì?",
+    "vi": "Đoạn code memoize theo identity của object sau in ra gì?",
     "en": "What does this identity-based memoization code print?"
    },
    "code": "const cache = new WeakMap();\n\nfunction size(o) {\n  if (cache.has(o)) return \"hit\";\n  cache.set(o, 1);\n  return \"miss\";\n}\n\nconst k = { id: 1 };\nconsole.log(size(k), size(k), size({ id: 1 }));",
@@ -190,7 +190,7 @@
      "en": "`miss miss miss`"
     },
     {
-     "vi": "`miss hit` rồi ném `TypeError`",
+     "vi": "`miss hit` rồi throw `TypeError`",
      "en": "`miss hit` and then a `TypeError`"
     }
    ],
@@ -198,7 +198,7 @@
     1
    ],
    "explain": {
-    "vi": "`WeakMap` so khớp khóa theo tham chiếu (identity), không theo nội dung. Lần gọi đầu với `k` là miss, lần hai với cùng `k` là hit, còn `{ id: 1 }` mới tạo là một object khác nên lại miss. Đây cũng là lý do truyền object/mảng literal mới mỗi lần render làm vô hiệu hóa `React.memo` hay `useMemo`: tham chiếu thay đổi dù nội dung giống nhau.",
+    "vi": "`WeakMap` so khớp key theo reference (identity), không theo nội dung. Lần gọi đầu với `k` là miss, lần hai với cùng `k` là hit, còn `{ id: 1 }` mới tạo là một object khác nên lại miss. Đây cũng là lý do truyền object/array literal mới mỗi lần render làm vô hiệu hóa `React.memo` hay `useMemo`: reference thay đổi dù nội dung giống nhau.",
     "en": "`WeakMap` matches keys by reference identity, not by content. The first call with `k` is a miss, the second with the same `k` is a hit, and the freshly created `{ id: 1 }` is a different object so it misses again. This is also why passing new object or array literals on every render defeats `React.memo` and `useMemo`: the reference changes even though the content is the same."
    }
   },
@@ -206,21 +206,21 @@
    "type": "bug",
    "topic": "typescript",
    "q": {
-    "vi": "TypeScript 5.5+ báo lỗi ở dòng thứ hai dù `filter` loại bỏ phần tử `null`. Giải thích và cách sửa tốt nhất là gì?",
+    "vi": "TypeScript 5.5+ báo lỗi ở dòng thứ hai dù `filter` loại bỏ element `null`. Giải thích và cách sửa tốt nhất là gì?",
     "en": "TypeScript 5.5+ reports an error on the second line even though `filter` removes the `null` entries. What is the explanation and best fix?"
    },
    "code": "const items: (string | null)[] = [\"a\", \"\", null];\nconst clean: string[] = items.filter((x) => !!x);",
    "options": [
     {
-     "vi": "`filter` không bao giờ thu hẹp kiểu; chỉ có cách ép kiểu `as string[]`",
+     "vi": "`filter` không bao giờ narrow type; chỉ có cách type assertion `as string[]`",
      "en": "`filter` can never narrow types; the only option is casting with `as string[]`"
     },
     {
-     "vi": "`!!x` cũng loại cả chuỗi rỗng nên kết quả `false` không chứng minh `x` là `null`, TS không suy ra type predicate; dùng `(x) => x !== null` hoặc khai báo `(x): x is string => ...`",
+     "vi": "`!!x` cũng loại cả string rỗng nên kết quả `false` không chứng minh `x` là `null`, TS không infer type predicate; dùng `(x) => x !== null` hoặc khai báo `(x): x is string => ...`",
      "en": "`!!x` also rejects the empty string, so `false` does not prove `x` is `null` and TS cannot infer a type predicate; use `(x) => x !== null` or declare `(x): x is string => ...`"
     },
     {
-     "vi": "Phải đổi kiểu của `items` thành `Array<string> | null`",
+     "vi": "Phải đổi type của `items` thành `Array<string> | null`",
      "en": "`items` must be retyped as `Array<string> | null`"
     },
     {
@@ -232,7 +232,7 @@
     1
    ],
    "explain": {
-    "vi": "Từ TS 5.5, hàm mũi tên như `x => x !== null` được tự suy ra là type predicate vì điều kiện đúng khi và chỉ khi `x` không phải `null`. Với `!!x`, kết quả sai cũng xảy ra khi `x` là `\"\"` (vẫn là string), nên TS từ chối suy luận. Ép kiểu `as` che lỗi chứ không đúng, đổi kiểu `items` sai ngữ nghĩa, còn tắt `strictNullChecks` là bỏ cả hệ thống kiểm tra.",
+    "vi": "Từ TS 5.5, arrow function như `x => x !== null` được tự infer là type predicate vì điều kiện đúng khi và chỉ khi `x` không phải `null`. Với `!!x`, kết quả `false` cũng xảy ra khi `x` là `\"\"` (vẫn là string), nên TS từ chối infer. Type assertion `as` che lỗi chứ không đúng, đổi type của `items` sai semantic, còn tắt `strictNullChecks` là bỏ cả hệ thống type checking.",
     "en": "Since TS 5.5, an arrow function like `x => x !== null` is inferred as a type predicate because it returns true if and only if `x` is not `null`. With `!!x`, a false result can also mean `x` is `\"\"` (still a string), so TS refuses to infer one. A cast hides the issue rather than fixing it, retyping `items` changes the meaning, and disabling `strictNullChecks` throws away the whole safety net."
    }
   },
@@ -240,28 +240,28 @@
    "type": "multi",
    "topic": "html",
    "q": {
-    "vi": "Phát biểu nào về tải `<script>` là đúng? Chọn tất cả đáp án đúng.",
+    "vi": "Phát biểu nào về việc load `<script>` là đúng? Chọn tất cả đáp án đúng.",
     "en": "Which statements about loading `<script>` elements are correct? Select all that apply."
    },
    "options": [
     {
-     "vi": "`<script type=\"module\">` được hoãn thực thi (deferred) theo mặc định, kể cả khi không có thuộc tính `defer`",
+     "vi": "`<script type=\"module\">` được defer theo mặc định, kể cả khi không có attribute `defer`",
      "en": "`<script type=\"module\">` is deferred by default, even without the `defer` attribute"
     },
     {
-     "vi": "Nhiều script cổ điển có `async` được đảm bảo chạy theo thứ tự xuất hiện trong tài liệu",
+     "vi": "Nhiều classic script có `async` được đảm bảo chạy theo thứ tự xuất hiện trong document",
      "en": "Several classic scripts with `async` are guaranteed to run in document order"
     },
     {
-     "vi": "`defer` không có tác dụng với script inline không có thuộc tính `src`",
+     "vi": "`defer` không có tác dụng với inline script không có attribute `src`",
      "en": "`defer` has no effect on an inline script without a `src` attribute"
     },
     {
-     "vi": "Script `async` chạy ngay khi tải xong, có thể trước khi trình duyệt phân tích xong tài liệu",
+     "vi": "Script `async` chạy ngay khi load xong, có thể trước khi browser parse xong document",
      "en": "An `async` script runs as soon as it finishes downloading, possibly before the document has finished parsing"
     },
     {
-     "vi": "Script `defer` chạy sau khi sự kiện `DOMContentLoaded` đã kích hoạt",
+     "vi": "Script `defer` chạy sau khi event `DOMContentLoaded` đã fire",
      "en": "`defer` scripts run after the `DOMContentLoaded` event has fired"
     }
    ],
@@ -271,7 +271,7 @@
     3
    ],
    "explain": {
-    "vi": "Module script mặc định như `defer`: tải song song và chạy sau khi phân tích xong. `defer` chỉ có nghĩa với script ngoài (`src`), còn `async` chạy ngay khi tải xong nên thứ tự không được đảm bảo và có thể ngắt quá trình phân tích. Script `defer` chạy theo thứ tự sau khi parse xong nhưng trước `DOMContentLoaded`, không phải sau đó.",
+    "vi": "Module script mặc định như `defer`: load song song và chạy sau khi parse xong. `defer` chỉ có nghĩa với external script (`src`), còn `async` chạy ngay khi load xong nên thứ tự không được đảm bảo và có thể ngắt quá trình parse. Script `defer` chạy theo thứ tự sau khi parse xong nhưng trước `DOMContentLoaded`, không phải sau đó.",
     "en": "Module scripts behave like `defer` by default: they download in parallel and execute after parsing finishes. `defer` only matters for external scripts (`src`), while `async` runs as soon as the download completes, so order is not guaranteed and it can interrupt parsing. `defer` scripts run in order after parsing but before `DOMContentLoaded`, not after it."
    }
   },
@@ -304,7 +304,7 @@
     1
    ],
    "explain": {
-    "vi": "Next.js 16 đổi tên `middleware` thành `proxy` để thể hiện rõ vai trò lớp mạng ở phía trước ứng dụng; bạn export hàm `proxy` từ `proxy.ts` ở gốc dự án. `instrumentation.ts` dùng cho khởi tạo và observability, `route.ts` định nghĩa Route Handler cho một đường dẫn cụ thể, còn `template.tsx` là layout mount lại mỗi lần điều hướng.",
+    "vi": "Next.js 16 đổi tên `middleware` thành `proxy` để thể hiện rõ vai trò network layer ở phía trước ứng dụng; bạn export function `proxy` từ `proxy.ts` ở root project. `instrumentation.ts` dùng cho initialization và observability, `route.ts` định nghĩa Route Handler cho một path cụ thể, còn `template.tsx` là layout mount lại mỗi lần navigate.",
     "en": "Next.js 16 renamed `middleware` to `proxy` to make its role as a network layer in front of the app clearer; you export a `proxy` function from `proxy.ts` at the project root. `instrumentation.ts` is for startup hooks and observability, `route.ts` defines a Route Handler for one path, and `template.tsx` is a layout that remounts on every navigation."
    }
   },
@@ -312,7 +312,7 @@
    "type": "tf",
    "topic": "performance",
    "q": {
-    "vi": "Chia bundle thành càng nhiều chunk nhỏ càng tốt luôn giúp trang tải nhanh hơn.",
+    "vi": "Chia bundle thành càng nhiều chunk nhỏ càng tốt luôn giúp trang load nhanh hơn.",
     "en": "Splitting a bundle into as many small chunks as possible always makes the page load faster."
    },
    "options": [
@@ -329,7 +329,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. Quá nhiều chunk nhỏ tăng số request, tạo chuỗi phụ thuộc (waterfall) khi chunk này import chunk khác, làm nén kém hiệu quả hơn và mất cơ hội cache hợp lý. Nên tách theo route hoặc tính năng ít dùng, kết hợp preload cho những chunk chắc chắn cần, và đo bằng dữ liệu thực.",
+    "vi": "Sai. Quá nhiều chunk nhỏ tăng số request, tạo waterfall khi chunk này import chunk khác, làm compression kém hiệu quả hơn và mất cơ hội cache hợp lý. Nên split theo route hoặc feature ít dùng, kết hợp preload cho những chunk chắc chắn cần, và đo bằng dữ liệu thực.",
     "en": "False. Too many tiny chunks increase the request count, create waterfalls when one chunk imports another, compress worse, and make caching less effective. Split by route or rarely used features, preload chunks that will certainly be needed, and measure with real data."
    }
   },
@@ -355,7 +355,7 @@
      "en": "`base`"
     },
     {
-     "vi": "Ném `ReferenceError` vì `this` chưa khởi tạo",
+     "vi": "Throw `ReferenceError` vì `this` chưa initialize",
      "en": "Throws a `ReferenceError` because `this` is not initialized"
     }
    ],
@@ -363,7 +363,7 @@
     0
    ],
    "explain": {
-    "vi": "Constructor của `Base` chạy trước và gọi `this.init()`; do dispatch động nó gọi `init` đã bị ghi đè trong `Child`. Nhưng field `name = \"child\"` của lớp con chỉ được gán sau khi `super()` trả về, nên lúc này `this.name` vẫn là `undefined`. Không có lỗi vì `this` đã tồn tại sau khi tạo object, và `base` không in vì `init` bị ghi đè.",
+    "vi": "Constructor của `Base` chạy trước và gọi `this.init()`; do dynamic dispatch nó gọi `init` đã bị override trong `Child`. Nhưng field `name = \"child\"` của class con chỉ được gán sau khi `super()` return, nên lúc này `this.name` vẫn là `undefined`. Không có lỗi vì `this` đã tồn tại sau khi tạo object, và `base` không in vì `init` bị override.",
     "en": "`Base`'s constructor runs first and calls `this.init()`; thanks to dynamic dispatch it invokes the overridden `init` in `Child`. But the subclass field `name = \"child\"` is only assigned after `super()` returns, so `this.name` is still `undefined` at that point. There is no error because the object already exists, and \"base\" is not printed because `init` is overridden."
    }
   },
@@ -371,24 +371,24 @@
    "type": "single",
    "topic": "seo",
    "q": {
-    "vi": "Trang A (tiếng Anh) khai báo `hreflang` trỏ tới trang B (tiếng Pháp), nhưng trang B không có liên kết `hreflang` ngược về A. Google thường xử lý thế nào?",
+    "vi": "Trang A (tiếng Anh) khai báo `hreflang` trỏ tới trang B (tiếng Pháp), nhưng trang B không có link `hreflang` ngược về A. Google thường xử lý thế nào?",
     "en": "Page A (English) declares an `hreflang` alternate pointing to page B (French), but page B has no `hreflang` link back to A. How does Google typically treat this?"
    },
    "options": [
     {
-     "vi": "Bỏ qua cặp chú thích đó vì `hreflang` phải có xác nhận hai chiều (return links)",
+     "vi": "Ignore cặp annotation đó vì `hreflang` phải được xác nhận hai chiều (return links)",
      "en": "It ignores that pair of annotations, because `hreflang` needs reciprocal confirmation (return links)"
     },
     {
-     "vi": "Phạt cả hai trang vì nội dung trùng lặp",
+     "vi": "Penalize cả hai trang vì duplicate content",
      "en": "It penalizes both pages for duplicate content"
     },
     {
-     "vi": "Vẫn dùng chú thích một chiều như bình thường",
+     "vi": "Vẫn dùng annotation một chiều như bình thường",
      "en": "It uses the one-way annotation as normal"
     },
     {
-     "vi": "Tự chuyển hướng người dùng Pháp sang trang B",
+     "vi": "Tự redirect người dùng Pháp sang trang B",
      "en": "It automatically redirects French users to page B"
     }
    ],
@@ -396,7 +396,7 @@
     0
    ],
    "explain": {
-    "vi": "Mỗi trang trong nhóm ngôn ngữ phải liệt kê tất cả biến thể, kể cả chính nó, và các liên kết phải khớp hai chiều; nếu không, Google có thể bỏ qua chú thích. Đây không phải hình phạt trùng lặp, và `hreflang` chỉ là tín hiệu giúp chọn đúng phiên bản hiển thị trong kết quả tìm kiếm, không phải cơ chế chuyển hướng người dùng.",
+    "vi": "Mỗi trang trong nhóm ngôn ngữ phải liệt kê tất cả variant, kể cả chính nó, và các link phải khớp hai chiều; nếu không, Google có thể ignore annotation. Đây không phải penalty do duplicate content, và `hreflang` chỉ là signal giúp chọn đúng phiên bản hiển thị trong kết quả tìm kiếm, không phải cơ chế redirect người dùng.",
     "en": "Every page in a language cluster must list all variants, including itself, and the links must match in both directions; otherwise Google may ignore the annotations. This is not a duplicate-content penalty, and `hreflang` is only a signal for picking the right version to show in search results, not a mechanism that redirects users."
    }
   },
@@ -404,20 +404,20 @@
    "type": "multi",
    "topic": "frontend-essentials",
    "q": {
-    "vi": "Phát biểu nào về thuộc tính cookie phiên đăng nhập là đúng? Chọn tất cả đáp án đúng.",
+    "vi": "Phát biểu nào về attribute của session cookie là đúng? Chọn tất cả đáp án đúng.",
     "en": "Which statements about session cookie attributes are correct? Select all that apply."
    },
    "options": [
     {
-     "vi": "`HttpOnly` ẩn cookie khỏi `document.cookie`, nên XSS không đọc trộm được token phiên",
+     "vi": "`HttpOnly` ẩn cookie khỏi `document.cookie`, nên XSS không đọc trộm được session token",
      "en": "`HttpOnly` hides the cookie from `document.cookie`, so XSS cannot read the session token"
     },
     {
-     "vi": "`SameSite=Lax` không gửi cookie trong các request con cross-site như POST form hay `fetch`, giúp giảm CSRF",
+     "vi": "`SameSite=Lax` không gửi cookie trong các subrequest cross-site như POST form hay `fetch`, giúp giảm CSRF",
      "en": "`SameSite=Lax` withholds the cookie on cross-site subrequests such as form POSTs or `fetch`, reducing CSRF"
     },
     {
-     "vi": "`HttpOnly` ngăn XSS gửi request có xác thực từ trình duyệt của nạn nhân",
+     "vi": "`HttpOnly` ngăn XSS gửi authenticated request từ browser của nạn nhân",
      "en": "`HttpOnly` stops XSS from sending authenticated requests from the victim's browser"
     },
     {
@@ -435,7 +435,7 @@
     3
    ],
    "explain": {
-    "vi": "`HttpOnly` chặn JavaScript đọc cookie nhưng không chặn XSS dùng trình duyệt của nạn nhân để gọi API, vì cookie vẫn tự động được gửi theo request. `SameSite=Lax` chỉ gửi cookie khi điều hướng cấp cao bằng GET, và `SameSite=None` bắt buộc `Secure`. `Secure` chỉ yêu cầu HTTPS, không liên quan tới việc script đọc cookie.",
+    "vi": "`HttpOnly` chặn JavaScript đọc cookie nhưng không chặn XSS dùng browser của nạn nhân để gọi API, vì cookie vẫn tự động được gửi theo request. `SameSite=Lax` chỉ gửi cookie khi top-level navigation bằng GET, và `SameSite=None` bắt buộc `Secure`. `Secure` chỉ yêu cầu HTTPS, không liên quan tới việc script đọc cookie.",
     "en": "`HttpOnly` stops JavaScript from reading the cookie but does not stop XSS from using the victim's browser to call the API, because the cookie is still attached automatically. `SameSite=Lax` only sends the cookie on top-level GET navigations, and `SameSite=None` requires `Secure`. `Secure` merely requires HTTPS and has nothing to do with scripts reading the cookie."
    }
   },
@@ -443,7 +443,7 @@
    "type": "output",
    "topic": "css",
    "q": {
-    "vi": "Chữ trong đoạn văn có màu gì?",
+    "vi": "Text trong paragraph có màu gì?",
     "en": "What colour is the paragraph text?"
    },
    "code": "<p id=\"x\" class=\"note\">Hi</p>\n\n<style>\n  @layer a, b;\n  @layer b { p { color: blue; } }\n  @layer a { #x { color: red; } }\n  .note { color: green; }\n</style>",
@@ -469,7 +469,7 @@
     3
    ],
    "explain": {
-    "vi": "Với khai báo thông thường (không `!important`), style không nằm trong layer luôn thắng style trong mọi layer, bất kể độ ưu tiên selector. Luật `.note` không thuộc layer nào nên green thắng cả `#x` (đỏ) lẫn `p` (xanh dương). Thứ tự `a, b` chỉ quyết định khi hai luật cùng nằm trong layer: lúc đó layer khai báo sau (`b`) thắng layer trước, bất chấp ID.",
+    "vi": "Với declaration thông thường (không `!important`), style không nằm trong layer luôn thắng style trong mọi layer, bất kể specificity của selector. Rule `.note` không thuộc layer nào nên green thắng cả `#x` (đỏ) lẫn `p` (xanh dương). Thứ tự `a, b` chỉ quyết định khi hai rule cùng nằm trong layer: lúc đó layer khai báo sau (`b`) thắng layer trước, bất chấp ID.",
     "en": "For normal (non-`!important`) declarations, unlayered styles always beat styles inside any layer, regardless of selector specificity. The `.note` rule belongs to no layer, so green beats both `#x` (red) and `p` (blue). The order `a, b` only matters when both rules are layered: then the later layer (`b`) wins over the earlier one, even against an ID selector."
    }
   },
@@ -477,16 +477,16 @@
    "type": "single",
    "topic": "react",
    "q": {
-    "vi": "Component con nhận `query` làm prop từ component cha mà bạn không sửa được, và render một danh sách rất nặng. Công cụ nào giúp ô nhập vẫn mượt mà không cần đụng tới hàm set state của cha?",
+    "vi": "Component con nhận `query` làm prop từ component cha mà bạn không sửa được, và render một danh sách rất nặng. Công cụ nào giúp ô nhập vẫn mượt mà không cần đụng tới setter state của cha?",
     "en": "A child component receives `query` as a prop from a parent you cannot change and renders a very expensive list. Which tool keeps typing smooth without touching the parent's state setter?"
    },
    "options": [
     {
-     "vi": "`useDeferredValue(query)` trong component con, rồi dùng giá trị trễ để render danh sách",
+     "vi": "`useDeferredValue(query)` trong component con, rồi dùng deferred value để render danh sách",
      "en": "`useDeferredValue(query)` in the child, then render the list from the deferred value"
     },
     {
-     "vi": "`useTransition`, vì nó bọc được giá trị prop",
+     "vi": "`useTransition`, vì nó wrap được giá trị prop",
      "en": "`useTransition`, because it can wrap a prop value"
     },
     {
@@ -502,7 +502,7 @@
     0
    ],
    "explain": {
-    "vi": "`useDeferredValue` tạo một bản sao \"trễ\" của giá trị: React render giao diện khẩn cấp với giá trị cũ trước, rồi render lại ở ưu tiên thấp với giá trị mới và có thể ngắt giữa chừng nếu người dùng gõ tiếp. `useTransition` cần bạn bọc chính lời gọi set state, mà ở đây bạn không có nó. `useMemo` chỉ tránh tính lại, không làm render ngắt được, và `flushSync` làm ngược lại mục tiêu.",
+    "vi": "`useDeferredValue` tạo một bản \"deferred\" của giá trị: React render UI khẩn cấp với giá trị cũ trước, rồi re-render ở priority thấp với giá trị mới và có thể interrupt giữa chừng nếu người dùng gõ tiếp. `useTransition` cần bạn wrap chính lời gọi set state, mà ở đây bạn không có nó. `useMemo` chỉ tránh tính lại, không làm render interruptible được, và `flushSync` làm ngược lại mục tiêu.",
     "en": "`useDeferredValue` produces a lagging copy of the value: React first renders the urgent UI with the old value, then re-renders at low priority with the new one, and can interrupt that work if the user keeps typing. `useTransition` requires wrapping the state update itself, which you do not have access to here. `useMemo` only avoids recomputation and does not make rendering interruptible, and `flushSync` does the opposite of what you want."
    }
   },
@@ -510,12 +510,12 @@
    "type": "single",
    "topic": "micro-frontend",
    "q": {
-    "vi": "Host dùng Module Federation báo lỗi \"Shared module is not available for eager consumption\" cho `react` đang được chia sẻ. Cách khắc phục chuẩn là gì?",
+    "vi": "Host dùng Module Federation báo lỗi \"Shared module is not available for eager consumption\" cho `react` đang được share. Cách khắc phục chuẩn là gì?",
     "en": "A Module Federation host fails with \"Shared module is not available for eager consumption\" for the shared `react`. What is the standard fix?"
    },
    "options": [
     {
-     "vi": "Xóa `react` khỏi `shared` rồi đóng gói một bản trong mỗi app",
+     "vi": "Xóa `react` khỏi `shared` rồi bundle một bản trong mỗi app",
      "en": "Remove `react` from `shared` and bundle a copy in each app"
     },
     {
@@ -523,11 +523,11 @@
      "en": "Move `react` into the host's `exposes`"
     },
     {
-     "vi": "Hạ cấp webpack xuống phiên bản cũ hơn",
+     "vi": "Downgrade webpack xuống version cũ hơn",
      "en": "Downgrade webpack to an older version"
     },
     {
-     "vi": "Làm entry bất đồng bộ: `index.js` chỉ gọi `import(\"./bootstrap\")` để shared scope được khởi tạo trước khi code ứng dụng import module dùng chung",
+     "vi": "Làm entry async: `index.js` chỉ gọi `import(\"./bootstrap\")` để shared scope được initialize trước khi code ứng dụng import shared module",
      "en": "Make the entry asynchronous: `index.js` only does `import(\"./bootstrap\")` so the shared scope is initialized before app code imports shared modules"
     }
    ],
@@ -535,7 +535,7 @@
     3
    ],
    "explain": {
-    "vi": "Federation cần một bước bất đồng bộ để thương lượng phiên bản các module dùng chung trước khi chạy code dùng chúng. Nếu entry import `react` đồng bộ, module chạy trước khi shared scope sẵn sàng nên báo lỗi. Tách `bootstrap` qua `import()` tạo ra ranh giới async đó. Xóa `react` khỏi `shared` chỉ né lỗi và gây trùng lặp, `exposes` có mục đích khác, và hạ cấp webpack không giải quyết gốc rễ.",
+    "vi": "Federation cần một bước async để negotiate version của các shared module trước khi chạy code dùng chúng. Nếu entry import `react` synchronous, module chạy trước khi shared scope sẵn sàng nên báo lỗi. Tách `bootstrap` qua `import()` tạo ra async boundary đó. Xóa `react` khỏi `shared` chỉ né lỗi và gây duplicate, `exposes` có mục đích khác, và downgrade webpack không giải quyết root cause.",
     "en": "Federation needs an asynchronous step to negotiate versions of shared modules before code that uses them runs. If the entry imports `react` synchronously, it executes before the shared scope is ready and throws. Moving app code to a `bootstrap` file loaded with `import()` creates that async boundary. Removing `react` from `shared` only dodges the error and duplicates it, `exposes` serves a different purpose, and downgrading webpack does not address the cause."
    }
   },
@@ -543,7 +543,7 @@
    "type": "tf",
    "topic": "css",
    "q": {
-    "vi": "Phần tử `position: fixed` luôn được định vị tương đối so với viewport.",
+    "vi": "Element `position: fixed` luôn được định vị tương đối so với viewport.",
     "en": "An element with `position: fixed` is always positioned relative to the viewport."
    },
    "options": [
@@ -560,7 +560,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. Nếu một phần tử tổ tiên có `transform`, `perspective`, `filter` (khác `none`) hoặc `contain: paint`, thì tổ tiên đó trở thành containing block của phần tử `fixed`, và vị trí được tính theo nó chứ không theo viewport. Đây là lý do modal hoặc header \"fixed\" đôi khi trôi theo khối cha có animation `transform`.",
+    "vi": "Sai. Nếu một element ancestor có `transform`, `perspective`, `filter` (khác `none`) hoặc `contain: paint`, thì ancestor đó trở thành containing block của element `fixed`, và vị trí được tính theo nó chứ không theo viewport. Đây là lý do modal hoặc header \"fixed\" đôi khi trôi theo element cha có animation `transform`.",
     "en": "False. If an ancestor has a `transform`, `perspective`, a `filter` other than `none`, or `contain: paint`, that ancestor becomes the containing block for the `fixed` element, and positioning is computed against it instead of the viewport. This is why a \"fixed\" modal or header sometimes moves with a parent that has a `transform` animation."
    }
   },
@@ -574,7 +574,7 @@
    "code": "// package.json of ui-kit\n{\n  \"name\": \"ui-kit\",\n  \"module\": \"dist/index.js\",\n  \"sideEffects\": false\n}\n\n// dist/button.js\nimport \"./button.css\";\nexport function Button(props) {\n  return <button className=\"ui-btn\" {...props} />;\n}",
    "options": [
     {
-     "vi": "Phải liệt kê file CSS trong trường `files` của package.json",
+     "vi": "Phải liệt kê file CSS trong field `files` của package.json",
      "en": "The CSS files must be listed in package.json's `files` field"
     },
     {
@@ -582,11 +582,11 @@
      "en": "`\"sideEffects\": false` lets the bundler drop modules whose exports are unused, including `import \"./button.css\"`; declare `\"sideEffects\": [\"**/*.css\"]` instead"
     },
     {
-     "vi": "Trường `module` phải trỏ tới bản CommonJS",
+     "vi": "Field `module` phải trỏ tới bản CommonJS",
      "en": "The `module` field must point to a CommonJS build"
     },
     {
-     "vi": "Minifier xóa các class không được tham chiếu; tắt `cssnano`",
+     "vi": "Minifier xóa các class không được reference; tắt `cssnano`",
      "en": "The minifier removes unreferenced classes; turn off `cssnano`"
     }
    ],
@@ -594,7 +594,7 @@
     1
    ],
    "explain": {
-    "vi": "Tree-shaking dựa vào `sideEffects`: khi đặt `false`, bundler coi mọi module trong package không có hiệu ứng phụ và có thể bỏ module nào không dùng export của nó. File `button.css` chỉ có hiệu ứng phụ (chèn style), nên bị loại. Khai báo các file có hiệu ứng phụ trong mảng để giữ lại chúng. `files` chỉ ảnh hưởng đến việc publish, và `module` trỏ ES module là đúng.",
+    "vi": "Tree-shaking dựa vào `sideEffects`: khi đặt `false`, bundler coi mọi module trong package không có side effect và có thể bỏ module nào không dùng export của nó. File `button.css` chỉ có side effect (inject style), nên bị loại. Khai báo các file có side effect trong array để giữ lại chúng. `files` chỉ ảnh hưởng đến việc publish, và `module` trỏ ES module là đúng.",
     "en": "Tree-shaking relies on `sideEffects`: when it is `false` the bundler assumes every module in the package is side-effect free and may drop any module whose exports are unused. `button.css` has only a side effect (injecting styles), so it is removed. List files with side effects in the array to keep them. `files` only affects publishing, and pointing `module` at an ES build is correct."
    }
   },
@@ -602,16 +602,16 @@
    "type": "single",
    "topic": "state-management",
    "q": {
-    "vi": "Vì sao các thư viện store bên ngoài (Redux, Zustand...) đăng ký thay đổi qua `useSyncExternalStore` thay vì tự dùng `useEffect` + `useState`?",
+    "vi": "Vì sao các library external store (Redux, Zustand...) subscribe thay đổi qua `useSyncExternalStore` thay vì tự dùng `useEffect` + `useState`?",
     "en": "Why do external store libraries (Redux, Zustand...) subscribe through `useSyncExternalStore` instead of rolling their own `useEffect` + `useState`?"
    },
    "options": [
     {
-     "vi": "Render đồng thời có thể tạm dừng giữa chừng, nên đọc store mutable ở các thời điểm khác nhau có thể cho giá trị không nhất quán (tearing); hook này đảm bảo snapshot nhất quán",
+     "vi": "Concurrent render có thể pause giữa chừng, nên đọc mutable store ở các thời điểm khác nhau có thể cho giá trị không nhất quán (tearing); hook này đảm bảo snapshot nhất quán",
      "en": "Concurrent rendering can pause mid-render, so reading a mutable store at different moments can yield inconsistent values (tearing); this hook guarantees a consistent snapshot"
     },
     {
-     "vi": "`useEffect` không thể đăng ký lắng nghe một nguồn dữ liệu bên ngoài",
+     "vi": "`useEffect` không thể subscribe một nguồn dữ liệu bên ngoài",
      "en": "`useEffect` cannot subscribe to an external data source"
     },
     {
@@ -627,7 +627,7 @@
     0
    ],
    "explain": {
-    "vi": "Với concurrent rendering, một lần render có thể bị tạm dừng và tiếp tục, trong lúc đó store bên ngoài thay đổi; các component khác nhau trong cùng một cây có thể thấy hai giá trị khác nhau (tearing). `useSyncExternalStore` yêu cầu `getSnapshot` ổn định và buộc cập nhật từ store diễn ra đồng bộ để cây luôn nhất quán. `useEffect` vẫn đăng ký được, hook này không bỏ batching, và vẫn có `getServerSnapshot` cho SSR.",
+    "vi": "Với concurrent rendering, một lần render có thể bị pause và resume, trong lúc đó external store thay đổi; các component khác nhau trong cùng một tree có thể thấy hai giá trị khác nhau (tearing). `useSyncExternalStore` yêu cầu `getSnapshot` ổn định và buộc update từ store diễn ra synchronous để tree luôn nhất quán. `useEffect` vẫn subscribe được, hook này không bỏ batching, và vẫn có `getServerSnapshot` cho SSR.",
     "en": "With concurrent rendering a render can pause and resume while an external store changes, so different components in the same tree may see two different values (tearing). `useSyncExternalStore` requires a stable `getSnapshot` and forces store updates to be applied synchronously so the tree stays consistent. `useEffect` can still subscribe, this hook does not skip batching, and a `getServerSnapshot` still exists for SSR."
    }
   },
@@ -635,16 +635,16 @@
    "type": "single",
    "topic": "build-tools",
    "q": {
-    "vi": "Vì sao `import { debounce } from \"lodash\"` thường vẫn kéo cả thư viện vào bundle, còn `lodash-es` thì tree-shake được?",
+    "vi": "Vì sao `import { debounce } from \"lodash\"` thường vẫn kéo cả library vào bundle, còn `lodash-es` thì tree-shake được?",
     "en": "Why does `import { debounce } from \"lodash\"` usually still pull the whole library into the bundle while `lodash-es` can be tree-shaken?"
    },
    "options": [
     {
-     "vi": "Bản `lodash` mặc định là CommonJS với `module.exports` động nên bundler không phân tích tĩnh được export nào được dùng; `lodash-es` dùng export ES module tĩnh",
+     "vi": "Bản `lodash` mặc định là CommonJS với `module.exports` động nên bundler không phân tích tĩnh được export nào được dùng; `lodash-es` dùng static ES module export",
      "en": "The default `lodash` is CommonJS with dynamic `module.exports`, so bundlers cannot statically tell which exports are used; `lodash-es` uses static ES module exports"
     },
     {
-     "vi": "Import có tên không bao giờ được tree-shake, chỉ import mặc định mới được",
+     "vi": "Named import không bao giờ được tree-shake, chỉ default import mới được",
      "en": "Named imports are never tree-shaken; only default imports are"
     },
     {
@@ -660,7 +660,7 @@
     0
    ],
    "explain": {
-    "vi": "Tree-shaking cần cú pháp `import`/`export` tĩnh để biết trước export nào được dùng. CommonJS gán thuộc tính lên `module.exports` lúc chạy nên bundler phải giữ nguyên toàn module. Điều này không liên quan đến kiểu import (named import là trường hợp lý tưởng), kích thước package hay việc có bản minify hay không.",
+    "vi": "Tree-shaking cần cú pháp `import`/`export` tĩnh để biết trước export nào được dùng. CommonJS gán property lên `module.exports` lúc runtime nên bundler phải giữ nguyên toàn module. Điều này không liên quan đến kiểu import (named import là trường hợp lý tưởng), kích thước package hay việc có bản minify hay không.",
     "en": "Tree-shaking needs static `import`/`export` syntax to know ahead of time which exports are used. CommonJS assigns properties to `module.exports` at runtime, so the bundler must keep the whole module. This has nothing to do with the import style (named imports are the ideal case), package size, or whether a minified build exists."
    }
   }

@@ -33,7 +33,7 @@
     1
    ],
    "explain": {
-    "vi": "Toán tử `-` luôn ép hai vế về số nên `\"5\" - 2` là 3. Toán tử `+` khi có một vế là chuỗi sẽ nối chuỗi nên `\"5\" + 2` là \"52\". Dấu `+` đứng trước `\"5\"` (unary plus) đổi chuỗi thành số 5 trước, nên `+\"5\" + 2` là 7. Đáp án \"3 7 7\" sai vì `+` không cộng số khi có chuỗi.",
+    "vi": "Operator `-` luôn coerce hai vế về number nên `\"5\" - 2` là 3. Operator `+` khi có một vế là string sẽ nối string nên `\"5\" + 2` là \"52\". Dấu `+` đứng trước `\"5\"` (unary plus) đổi string thành number 5 trước, nên `+\"5\" + 2` là 7. Đáp án \"3 7 7\" sai vì `+` không cộng number khi có string.",
     "en": "The `-` operator always coerces both sides to numbers, so `\"5\" - 2` is 3. The binary `+` concatenates when either side is a string, so `\"5\" + 2` is \"52\". The unary `+` in front of `\"5\"` converts it to the number 5 first, so `+\"5\" + 2` is 7. Answers that print 7 for the middle value are wrong because `+` never does arithmetic once a string is involved."
    }
   },
@@ -41,7 +41,7 @@
    "type": "single",
    "topic": "html",
    "q": {
-    "vi": "Cặp thẻ HTML nào tạo ra khối nội dung có thể mở/đóng sẵn mà không cần JavaScript?",
+    "vi": "Cặp thẻ HTML nào tạo ra phần nội dung có thể expand/collapse sẵn mà không cần JavaScript?",
     "en": "Which pair of HTML elements creates a built-in expandable/collapsible block without any JavaScript?"
    },
    "options": [
@@ -66,7 +66,7 @@
     0
    ],
    "explain": {
-    "vi": "`<details>` là khung có thể mở/đóng, còn `<summary>` là dòng tiêu đề luôn hiển thị để người dùng bấm vào; trình duyệt tự xử lý trạng thái và bàn phím. `<dialog>` dùng cho hộp thoại/modal, không phải khối thu gọn. `<toggle>`, `<accordion>` và `<panel>` không tồn tại trong chuẩn HTML.",
+    "vi": "`<details>` là container có thể expand/collapse, còn `<summary>` là dòng tiêu đề luôn hiển thị để người dùng click vào; trình duyệt tự xử lý state và keyboard interaction. `<dialog>` dùng cho dialog/modal, không phải collapsible. `<toggle>`, `<accordion>` và `<panel>` không tồn tại trong chuẩn HTML.",
     "en": "`<details>` is the container that can open and close, and `<summary>` is the always-visible heading users click; the browser handles the state and keyboard support. `<dialog>` is for modal dialogs, not collapsible blocks. `<toggle>`, `<accordion>` and `<panel>` are not part of the HTML standard."
    }
   },
@@ -74,7 +74,7 @@
    "type": "tf",
    "topic": "css",
    "q": {
-    "vi": "Đặt `z-index: 10` cho một phần tử block thông thường có `position: static` (và không phải flex/grid item) sẽ thay đổi thứ tự xếp chồng của nó.",
+    "vi": "Đặt `z-index: 10` cho một block element thông thường có `position: static` (và không phải flex/grid item) sẽ thay đổi stacking order của nó.",
     "en": "Setting `z-index: 10` on a plain block element with `position: static` (and not a flex or grid item) changes its stacking order."
    },
    "options": [
@@ -91,7 +91,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. `z-index` chỉ có tác dụng với phần tử đã được định vị (`relative`, `absolute`, `fixed`, `sticky`) hoặc là flex/grid item. Với phần tử `static` thông thường, giá trị này bị bỏ qua; muốn xếp chồng cần đổi `position` trước.",
+    "vi": "Sai. `z-index` chỉ có tác dụng với element đã được positioned (`relative`, `absolute`, `fixed`, `sticky`) hoặc là flex/grid item. Với element `static` thông thường, giá trị này bị ignore; muốn xếp chồng cần đổi `position` trước.",
     "en": "False. `z-index` only applies to positioned elements (`relative`, `absolute`, `fixed`, `sticky`) or to flex and grid items. On an ordinary `static` element the value is ignored, so you must change `position` first to control stacking."
    }
   },
@@ -99,7 +99,7 @@
    "type": "bug",
    "topic": "react",
    "q": {
-    "vi": "Nút bấm không bao giờ cập nhật số hiển thị. Nguyên nhân là gì?",
+    "vi": "Button không bao giờ cập nhật số hiển thị. Nguyên nhân là gì?",
     "en": "The button never updates the number it shows. What is the cause?"
    },
    "code": "function Counter() {\n  let count = 0;\n\n  return (\n    <button onClick={() => { count++; }}>\n      {count}\n    </button>\n  );\n}",
@@ -117,7 +117,7 @@
      "en": "Only class components can hold a counter"
     },
     {
-     "vi": "`count` là biến cục bộ, được khai báo lại mỗi lần render và thay đổi nó không kích hoạt render; cần dùng `useState`",
+     "vi": "`count` là local variable, được khai báo lại mỗi lần render và thay đổi nó không trigger re-render; cần dùng `useState`",
      "en": "`count` is a local variable that is redeclared on every render and changing it does not trigger a render; use `useState`"
     }
    ],
@@ -125,7 +125,7 @@
     3
    ],
    "explain": {
-    "vi": "Biến `let` thường không được React theo dõi: khi handler tăng `count`, React không biết cần render lại, và nếu render lại thì `count` bắt đầu từ 0 lần nữa. `useState` lưu giá trị giữa các lần render và lên lịch render khi gọi setter. `onClick` mới là tên đúng trong JSX, arrow function viết `count++` hoàn toàn hợp lệ, và function component dùng hook là đủ.",
+    "vi": "Biến `let` thường không được React track: khi handler tăng `count`, React không biết cần re-render, và nếu re-render thì `count` bắt đầu từ 0 lần nữa. `useState` lưu giá trị giữa các lần render và schedule re-render khi gọi setter. `onClick` mới là tên đúng trong JSX, arrow function viết `count++` hoàn toàn hợp lệ, và function component dùng hook là đủ.",
     "en": "React does not watch plain `let` variables: when the handler increments `count`, React is not told to re-render, and any re-render would start from 0 again. `useState` keeps the value between renders and schedules a render when the setter is called. `onClick` is the correct JSX name, `count++` is valid in an arrow function, and function components with hooks are enough."
    }
   },
@@ -159,7 +159,7 @@
     2
    ],
    "explain": {
-    "vi": "Giá trị mặc định `label = \"New\"` được dùng vì prop `label` là `undefined`, nên ra \"New\". `count` là `null`, không phải `undefined`, nhưng toán tử `??` thay `null` bằng 0 nên ra \"0\". React không bao giờ in chữ \"null\"; riêng `{null}` sẽ render rỗng, nhưng ở đây đã được `??` đổi thành 0.",
+    "vi": "Default value `label = \"New\"` được dùng vì prop `label` là `undefined`, nên ra \"New\". `count` là `null`, không phải `undefined`, nhưng operator `??` thay `null` bằng 0 nên ra \"0\". React không bao giờ in chữ \"null\"; riêng `{null}` sẽ render rỗng, nhưng ở đây đã được `??` đổi thành 0.",
     "en": "The default `label = \"New\"` applies because the `label` prop is `undefined`, so \"New\" appears. `count` is `null`, and `??` replaces `null` with 0, so \"0\" appears. React never prints the word \"null\"; a bare `{null}` would render nothing, but here `??` turned it into 0 first."
    }
   },
@@ -167,7 +167,7 @@
    "type": "multi",
    "topic": "css",
    "q": {
-    "vi": "Thuộc tính CSS nào sau đây được kế thừa (inherit) theo mặc định? Chọn tất cả đáp án đúng.",
+    "vi": "Property CSS nào sau đây được inherit theo mặc định? Chọn tất cả đáp án đúng.",
     "en": "Which of these CSS properties are inherited by default? Select all that apply."
    },
    "options": [
@@ -197,7 +197,7 @@
     2
    ],
    "explain": {
-    "vi": "Các thuộc tính liên quan đến chữ như `color`, `font-family`, `line-height` được kế thừa từ phần tử cha nên chỉ cần đặt ở `body`. Các thuộc tính hộp như `margin`, `border`, `padding` không kế thừa, vì nếu có thì mỗi phần tử con sẽ tự có thêm viền và khoảng cách của cha.",
+    "vi": "Các property liên quan đến text như `color`, `font-family`, `line-height` được inherit từ element cha nên chỉ cần đặt ở `body`. Các box property như `margin`, `border`, `padding` không inherit, vì nếu có thì mỗi element con sẽ tự có thêm border và spacing của cha.",
     "en": "Text-related properties such as `color`, `font-family` and `line-height` are inherited from the parent, so setting them once on `body` is enough. Box properties such as `margin`, `border` and `padding` are not inherited; otherwise every child would get its own copy of the parent's border and spacing."
    }
   },
@@ -230,7 +230,7 @@
     0
    ],
    "explain": {
-    "vi": "`layout.tsx` bọc segment và giữ nguyên state khi điều hướng giữa các route con. `template.tsx` trông giống nhưng tạo instance mới mỗi lần điều hướng, `page.tsx` là UI riêng của một route, còn `loading.tsx` chỉ là fallback khi đang tải.",
+    "vi": "`layout.tsx` bọc segment và giữ nguyên state khi navigate giữa các route con. `template.tsx` trông giống nhưng tạo instance mới mỗi lần navigate, `page.tsx` là UI riêng của một route, còn `loading.tsx` chỉ là fallback khi đang load.",
     "en": "`layout.tsx` wraps the segment and keeps its state when you navigate between child routes. `template.tsx` looks similar but creates a fresh instance on every navigation, `page.tsx` is the unique UI of one route, and `loading.tsx` is only a loading fallback."
    }
   },
@@ -255,7 +255,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. Server Component chỉ render một lần trên server, không có state hay vòng đời trên trình duyệt, nên các hook như `useState` và `useEffect` không dùng được. Muốn dùng chúng, hãy tách phần tương tác ra file có chỉ thị `\"use client\"`.",
+    "vi": "Sai. Server Component chỉ render một lần trên server, không có state hay lifecycle trên browser, nên các hook như `useState` và `useEffect` không dùng được. Muốn dùng chúng, hãy tách phần interactive ra file có directive `\"use client\"`.",
     "en": "False. A Server Component renders once on the server and has no browser-side state or lifecycle, so hooks such as `useState` and `useEffect` are not available. To use them, move the interactive part into a file marked with the `\"use client\"` directive."
    }
   },
@@ -281,7 +281,7 @@
      "en": "`{ count: 2 } undefined`"
     },
     {
-     "vi": "Ném lỗi vì action \"oops\" không hợp lệ",
+     "vi": "Throw error vì action \"oops\" không hợp lệ",
      "en": "Throws an error because the \"oops\" action is invalid"
     }
    ],
@@ -289,7 +289,7 @@
     1
    ],
    "explain": {
-    "vi": "Reducer là hàm thuần: với `inc` nó trả về object mới `{ count: 2 }` mà không sửa `s`. Với action lạ, nhánh `default` trả lại đúng state hiện tại là `{ count: 1 }`. Vì `s` không bị mutate nên lần gọi thứ hai vẫn thấy 1, không ném lỗi và không trả `undefined`.",
+    "vi": "Reducer là pure function: với `inc` nó trả về object mới `{ count: 2 }` mà không sửa `s`. Với action lạ, nhánh `default` trả lại đúng state hiện tại là `{ count: 1 }`. Vì `s` không bị mutate nên lần gọi thứ hai vẫn thấy 1, không throw error và không trả `undefined`.",
     "en": "A reducer is a pure function: for `inc` it returns a new object `{ count: 2 }` without modifying `s`. For an unknown action, the `default` branch returns the current state `{ count: 1 }`. Because `s` is never mutated, the second call still sees 1; nothing throws and nothing returns `undefined`."
    }
   },
@@ -297,7 +297,7 @@
    "type": "single",
    "topic": "micro-frontend",
    "q": {
-    "vi": "Tính năng nào của webpack/Rspack (và plugin cho Vite) cho phép một ứng dụng host tải code từ một ứng dụng remote được deploy độc lập ngay lúc chạy?",
+    "vi": "Tính năng nào của webpack/Rspack (và plugin cho Vite) cho phép một app host load code từ một app remote được deploy độc lập ngay lúc runtime?",
     "en": "Which webpack/Rspack feature (also available as a Vite plugin) lets a host app load code from an independently deployed remote app at runtime?"
    },
    "options": [
@@ -310,7 +310,7 @@
      "en": "Source maps"
     },
     {
-     "vi": "Code splitting bằng `import()` giữa các file cùng một dự án",
+     "vi": "Code splitting bằng `import()` giữa các file cùng một project",
      "en": "Code splitting with `import()` between files of the same project"
     },
     {
@@ -322,7 +322,7 @@
     3
    ],
    "explain": {
-    "vi": "Module Federation cho phép host khai báo remote (một URL `remoteEntry`) và `import()` module của nó khi chạy, nên các team deploy riêng mà không cần build lại host. Code splitting bằng `import()` thông thường chỉ tách chunk trong cùng một bản build. HMR chỉ cập nhật module khi dev, còn source maps chỉ phục vụ debug.",
+    "vi": "Module Federation cho phép host khai báo remote (một URL `remoteEntry`) và `import()` module của nó lúc runtime, nên các team deploy riêng mà không cần rebuild host. Code splitting bằng `import()` thông thường chỉ tách chunk trong cùng một build. HMR chỉ update module khi dev, còn source maps chỉ phục vụ debug.",
     "en": "Module Federation lets the host declare a remote (a `remoteEntry` URL) and `import()` its modules at runtime, so teams can deploy separately without rebuilding the host. Ordinary `import()` code splitting only creates chunks inside one build. HMR just swaps modules during development, and source maps only help debugging."
    }
   },
@@ -330,7 +330,7 @@
    "type": "multi",
    "topic": "performance",
    "q": {
-    "vi": "Những việc nào thường giúp cải thiện LCP (Largest Contentful Paint) khi ảnh hero là phần tử lớn nhất? Chọn tất cả đáp án đúng.",
+    "vi": "Những việc nào thường giúp cải thiện LCP (Largest Contentful Paint) khi ảnh hero là element lớn nhất? Chọn tất cả đáp án đúng.",
     "en": "Which of these usually help improve LCP (Largest Contentful Paint) when the hero image is the largest element? Select all that apply."
    },
    "options": [
@@ -347,11 +347,11 @@
      "en": "Serve an AVIF/WebP image sized for how it is displayed"
     },
     {
-     "vi": "Đặt một script đồng bộ lớn trong `<head>` trước thẻ ảnh",
+     "vi": "Đặt một script synchronous lớn trong `<head>` trước tag ảnh",
      "en": "Put a large synchronous script in `<head>` before the image"
     },
     {
-     "vi": "Giảm thời gian phản hồi của server (TTFB)",
+     "vi": "Giảm response time của server (TTFB)",
      "en": "Reduce server response time (TTFB)"
     }
    ],
@@ -361,7 +361,7 @@
     4
    ],
    "explain": {
-    "vi": "`fetchpriority=\"high\"` báo trình duyệt tải ảnh LCP sớm, ảnh nhỏ gọn hơn tải nhanh hơn, và TTFB thấp giúp mọi thứ bắt đầu sớm hơn. `loading=\"lazy\"` làm trễ ảnh hero vì trình duyệt đợi layout mới tải, còn script đồng bộ lớn chặn parser nên làm LCP chậm đi.",
+    "vi": "`fetchpriority=\"high\"` báo browser load ảnh LCP sớm, ảnh nhỏ gọn hơn load nhanh hơn, và TTFB thấp giúp mọi thứ bắt đầu sớm hơn. `loading=\"lazy\"` làm trễ ảnh hero vì browser đợi layout mới load, còn script synchronous lớn block parser nên làm LCP chậm đi.",
     "en": "`fetchpriority=\"high\"` tells the browser to fetch the LCP image early, a smaller image downloads faster, and a low TTFB lets everything start sooner. `loading=\"lazy\"` delays the hero image because the browser waits for layout before fetching it, and a big synchronous script blocks the parser and makes LCP slower."
    }
   },
@@ -369,7 +369,7 @@
    "type": "single",
    "topic": "performance",
    "q": {
-    "vi": "Chỉ số Core Web Vitals nào đã thay thế First Input Delay (FID) vào tháng 3 năm 2024?",
+    "vi": "Metric Core Web Vitals nào đã thay thế First Input Delay (FID) vào tháng 3 năm 2024?",
     "en": "Which Core Web Vitals metric replaced First Input Delay (FID) in March 2024?"
    },
    "options": [
@@ -394,7 +394,7 @@
     2
    ],
    "explain": {
-    "vi": "INP đo độ trễ của các tương tác trong suốt vòng đời trang (từ lúc tương tác tới khi frame tiếp theo được vẽ), thay vì chỉ độ trễ của lần tương tác đầu như FID. TBT là chỉ số lab, không phải Core Web Vital; TTFB và FCP là chỉ số quan trọng nhưng không phải Core Web Vital.",
+    "vi": "INP đo latency của các interaction trong suốt vòng đời trang (từ lúc interaction tới khi frame tiếp theo được paint), thay vì chỉ latency của interaction đầu tiên như FID. TBT là lab metric, không phải Core Web Vital; TTFB và FCP là metric quan trọng nhưng không phải Core Web Vital.",
     "en": "INP measures the latency of interactions across the whole page visit (from the input until the next frame is painted) instead of only the delay of the first one like FID. TBT is a lab metric and not a Core Web Vital; TTFB and FCP are useful but are not Core Web Vitals."
    }
   },
@@ -402,12 +402,12 @@
    "type": "single",
    "topic": "seo",
    "q": {
-    "vi": "Thẻ `<link rel=\"canonical\" href=\"...\">` cho công cụ tìm kiếm biết điều gì?",
+    "vi": "Thẻ `<link rel=\"canonical\" href=\"...\">` cho search engine biết điều gì?",
     "en": "What does `<link rel=\"canonical\" href=\"...\">` tell search engines?"
    },
    "options": [
     {
-     "vi": "Trang này bị cấm lập chỉ mục",
+     "vi": "Trang này bị cấm index",
      "en": "This page must not be indexed"
     },
     {
@@ -419,7 +419,7 @@
      "en": "The main language of the page"
     },
     {
-     "vi": "Trình duyệt cần chuyển hướng người dùng sang trang khác",
+     "vi": "Browser cần redirect người dùng sang trang khác",
      "en": "The browser should redirect visitors to another page"
     }
    ],
@@ -427,7 +427,7 @@
     1
    ],
    "explain": {
-    "vi": "Canonical giúp gom tín hiệu xếp hạng của các URL trùng lặp (ví dụ có tham số `?utm_source=...`) về một URL chính. Nó là gợi ý, không phải lệnh. Chặn lập chỉ mục dùng `noindex`, khai báo ngôn ngữ dùng `lang`/`hreflang`, còn chuyển hướng cần mã HTTP 301/302.",
+    "vi": "Canonical giúp gom ranking signal của các URL duplicate (ví dụ có param `?utm_source=...`) về một URL chính. Nó là hint, không phải lệnh. Chặn index dùng `noindex`, khai báo ngôn ngữ dùng `lang`/`hreflang`, còn redirect cần status code HTTP 301/302.",
     "en": "A canonical link consolidates ranking signals from duplicate URLs (for example ones with `?utm_source=...`) onto one main URL. It is a hint, not a command. Blocking indexing uses `noindex`, language is declared with `lang`/`hreflang`, and redirects need an HTTP 301/302 response."
    }
   },
@@ -452,7 +452,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. `robots.txt` chỉ yêu cầu bot không crawl; nếu trang khác trỏ link tới URL đó, nó vẫn có thể được lập chỉ mục (chỉ có URL, không có nội dung). Muốn loại khỏi kết quả, hãy dùng `noindex` (và để bot crawl được trang) hoặc yêu cầu xác thực.",
+    "vi": "Sai. `robots.txt` chỉ yêu cầu bot không crawl; nếu trang khác trỏ link tới URL đó, nó vẫn có thể được index (chỉ có URL, không có nội dung). Muốn loại khỏi kết quả, hãy dùng `noindex` (và để bot crawl được trang) hoặc yêu cầu authentication.",
     "en": "False. `robots.txt` only asks bots not to crawl; if other pages link to the URL it can still be indexed (as a bare URL without content). To keep a page out of results use `noindex` (and let bots crawl it to see the tag) or put it behind authentication."
    }
   },
@@ -465,7 +465,7 @@
    },
    "options": [
     {
-     "vi": "Tăng tốc bundle nhờ lưu cache các module",
+     "vi": "Tăng tốc bundle nhờ cache các module",
      "en": "Speeding up the bundle by caching modules"
     },
     {
@@ -473,11 +473,11 @@
      "en": "Listing dependencies with security vulnerabilities"
     },
     {
-     "vi": "Ánh xạ code đã minify/bundle về code gốc để debug trong DevTools",
+     "vi": "Map code đã minify/bundle về code gốc để debug trong DevTools",
      "en": "Mapping minified or bundled code back to the original source so it can be debugged in DevTools"
     },
     {
-     "vi": "Tạo sơ đồ trang để công cụ tìm kiếm crawl",
+     "vi": "Tạo sitemap để search engine crawl",
      "en": "Generating a sitemap for search engines to crawl"
     }
    ],
@@ -485,7 +485,7 @@
     2
    ],
    "explain": {
-    "vi": "File `.map` ghi lại vị trí mỗi đoạn code đã build tương ứng dòng/cột nào trong file nguồn, nên DevTools có thể hiển thị stack trace và breakpoint bằng code gốc dù bản chạy đã minify. Nó không ảnh hưởng tốc độ build, không kiểm tra bảo mật và không liên quan tới sitemap.",
+    "vi": "File `.map` ghi lại vị trí mỗi đoạn code đã build tương ứng dòng/cột nào trong file source, nên DevTools có thể hiển thị stack trace và breakpoint bằng code gốc dù bản chạy đã minify. Nó không ảnh hưởng tốc độ build, không check security và không liên quan tới sitemap.",
     "en": "A `.map` file records which line and column of the original source each piece of built code came from, so DevTools can show stack traces and breakpoints in the original code even though the shipped bundle is minified. It does not speed up builds, audit security, or relate to sitemaps."
    }
   },
@@ -499,7 +499,7 @@
    "code": "// vite.config.js\nimport { defineConfig } from \"vite\";\n\nexport default defineConfig({\n  base: \"/\",\n  build: { outDir: \"dist\" },\n});",
    "options": [
     {
-     "vi": "Đặt `base: \"/my-repo/\"` để URL asset có thêm tiền tố thư mục repo",
+     "vi": "Đặt `base: \"/my-repo/\"` để URL asset có thêm prefix thư mục repo",
      "en": "Set `base: \"/my-repo/\"` so asset URLs include the repository subpath"
     },
     {
@@ -511,7 +511,7 @@
      "en": "Disable minification with `build.minify: false`"
     },
     {
-     "vi": "Thêm `type=\"module\"` thủ công vào mọi thẻ script",
+     "vi": "Thêm `type=\"module\"` thủ công vào mọi tag script",
      "en": "Manually add `type=\"module\"` to every script tag"
     }
    ],
@@ -519,7 +519,7 @@
     0
    ],
    "explain": {
-    "vi": "Với `base: \"/\"`, HTML trỏ asset tới `/assets/...` ở gốc domain `user.github.io`, nhưng site thực sự nằm dưới `/my-repo/`, nên trả về 404. Đặt `base: \"/my-repo/\"` sẽ sinh URL đúng. `outDir`, minify hay `type=\"module\"` không thay đổi đường dẫn gốc của asset.",
+    "vi": "Với `base: \"/\"`, HTML trỏ asset tới `/assets/...` ở root domain `user.github.io`, nhưng site thực sự nằm dưới `/my-repo/`, nên trả về 404. Đặt `base: \"/my-repo/\"` sẽ generate URL đúng. `outDir`, minify hay `type=\"module\"` không thay đổi base path của asset.",
     "en": "With `base: \"/\"` the HTML points assets at `/assets/...` on the root of `user.github.io`, but the site actually lives under `/my-repo/`, hence the 404s. Setting `base: \"/my-repo/\"` generates correct URLs. `outDir`, minification and `type=\"module\"` do not change the asset base path."
    }
   },
@@ -527,7 +527,7 @@
    "type": "bug",
    "topic": "html",
    "q": {
-    "vi": "Khi bấm vào chữ \"Email\", ô nhập không được focus và trình đọc màn hình không đọc nhãn cho ô nhập. Lỗi nằm ở đâu?",
+    "vi": "Khi click vào chữ \"Email\", input không được focus và screen reader không đọc label cho input. Lỗi nằm ở đâu?",
     "en": "Clicking the text \"Email\" does not focus the input, and screen readers do not announce a label for it. What is wrong?"
    },
    "code": "<form>\n  <label>Email</label>\n  <input type=\"email\" id=\"email\">\n</form>",
@@ -537,7 +537,7 @@
      "en": "`type=\"email\"` is not a valid value"
     },
     {
-     "vi": "`<input>` bắt buộc phải có thẻ đóng `</input>`",
+     "vi": "`<input>` bắt buộc phải có tag đóng `</input>`",
      "en": "`<input>` must have a closing `</input>` tag"
     },
     {
@@ -545,7 +545,7 @@
      "en": "`id` cannot be used inside a `<form>`"
     },
     {
-     "vi": "`<label>` chưa liên kết với ô nhập; cần `for=\"email\"` (hoặc bọc `<input>` trong `<label>`)",
+     "vi": "`<label>` chưa được liên kết với input; cần `for=\"email\"` (hoặc bọc `<input>` trong `<label>`)",
      "en": "The `<label>` is not associated with the input; it needs `for=\"email\"` (or wrap the `<input>` inside the `<label>`)"
     }
    ],
@@ -553,7 +553,7 @@
     3
    ],
    "explain": {
-    "vi": "Label chỉ gắn với control khi `for` khớp `id` của control, hoặc khi control nằm bên trong label. Khi đã liên kết, bấm vào chữ sẽ focus ô nhập và trình đọc màn hình đọc đúng tên. `type=\"email\"` hợp lệ, `<input>` là void element không có thẻ đóng, và `id` dùng ở đâu cũng được.",
+    "vi": "Label chỉ gắn với control khi `for` khớp `id` của control, hoặc khi control nằm bên trong label. Khi đã liên kết, click vào chữ sẽ focus input và screen reader đọc đúng tên. `type=\"email\"` hợp lệ, `<input>` là void element không có tag đóng, và `id` dùng ở đâu cũng được.",
     "en": "A label is tied to a control only when `for` matches the control's `id`, or when the control is nested inside the label. Once linked, clicking the text focuses the input and screen readers announce the right name. `type=\"email\"` is valid, `<input>` is a void element with no closing tag, and `id` can be used anywhere."
    }
   },
@@ -561,7 +561,7 @@
    "type": "multi",
    "topic": "frontend-essentials",
    "q": {
-    "vi": "Những phương thức HTTP nào là idempotent theo đặc tả HTTP? Chọn tất cả đáp án đúng (Select all that apply).",
+    "vi": "HTTP method nào là idempotent theo spec HTTP? Chọn tất cả đáp án đúng.",
     "en": "Which of these HTTP methods are idempotent according to the HTTP specification? Select all that apply."
    },
    "options": [
@@ -592,7 +592,7 @@
     2
    ],
    "explain": {
-    "vi": "Idempotent nghĩa là gọi nhiều lần cho cùng kết quả trên server như gọi một lần. `GET`, `PUT` và `DELETE` thỏa điều đó (xóa lần hai vẫn để tài nguyên ở trạng thái đã xóa). `POST` thường tạo tài nguyên mới mỗi lần, và `PATCH` không được đảm bảo idempotent vì có thể là thao tác kiểu \"tăng thêm 1\".",
+    "vi": "Idempotent nghĩa là gọi nhiều lần cho cùng kết quả trên server như gọi một lần. `GET`, `PUT` và `DELETE` thỏa điều đó (xóa lần hai vẫn để resource ở trạng thái đã xóa). `POST` thường tạo resource mới mỗi lần, và `PATCH` không được đảm bảo idempotent vì có thể là thao tác kiểu \"tăng thêm 1\".",
     "en": "Idempotent means repeating the call leaves the server in the same state as making it once. `GET`, `PUT` and `DELETE` qualify (a second delete leaves the resource just as deleted). `POST` usually creates a new resource each time, and `PATCH` is not guaranteed idempotent because it can be an \"increment by 1\" style operation."
    }
   },
@@ -626,7 +626,7 @@
     0
    ],
    "explain": {
-    "vi": "Enum số trong TypeScript bắt đầu từ 0 nên `Up = 0`, `Down = 1`, và `Dir.Down` là 1. Enum số còn có ánh xạ ngược (reverse mapping) nên `Dir[0]` trả về tên \"Up\". Vì vậy kết quả là `1 Up`; enum chuỗi mới không có ánh xạ ngược.",
+    "vi": "Numeric enum trong TypeScript bắt đầu từ 0 nên `Up = 0`, `Down = 1`, và `Dir.Down` là 1. Numeric enum còn có reverse mapping nên `Dir[0]` trả về tên \"Up\". Vì vậy kết quả là `1 Up`; string enum mới không có reverse mapping.",
     "en": "Numeric enums in TypeScript start at 0, so `Up = 0`, `Down = 1`, and `Dir.Down` is 1. Numeric enums also get a reverse mapping, so `Dir[0]` returns the name \"Up\". The result is `1 Up`; only string enums lack the reverse mapping."
    }
   },
@@ -634,7 +634,7 @@
    "type": "single",
    "topic": "typescript",
    "q": {
-    "vi": "Bạn nhận một giá trị chưa biết kiểu (ví dụ từ `JSON.parse`) và muốn TypeScript bắt buộc phải kiểm tra trước khi dùng. Nên gán kiểu nào?",
+    "vi": "Bạn nhận một giá trị chưa biết type (ví dụ từ `JSON.parse`) và muốn TypeScript bắt buộc phải check trước khi dùng. Nên gán type nào?",
     "en": "You receive a value of unknown shape (for example from `JSON.parse`) and want TypeScript to force you to check it before use. Which type should you use?"
    },
    "options": [
@@ -659,7 +659,7 @@
     2
    ],
    "explain": {
-    "vi": "`unknown` nhận mọi giá trị nhưng không cho đọc thuộc tính hay gọi hàm cho tới khi bạn thu hẹp kiểu (`typeof`, `instanceof`, type guard). `any` tắt hoàn toàn kiểm tra kiểu, `never` là kiểu của giá trị không bao giờ tồn tại, còn `void` dành cho hàm không trả về gì.",
+    "vi": "`unknown` nhận mọi giá trị nhưng không cho đọc property hay gọi function cho tới khi bạn narrow type (`typeof`, `instanceof`, type guard). `any` tắt hoàn toàn type checking, `never` là type của giá trị không bao giờ tồn tại, còn `void` dành cho function không return gì.",
     "en": "`unknown` accepts any value but does not allow property access or calls until you narrow it (`typeof`, `instanceof`, a type guard). `any` switches type checking off, `never` is the type of values that never occur, and `void` is for functions that return nothing."
    }
   }

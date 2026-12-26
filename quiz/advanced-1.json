@@ -7,24 +7,24 @@
    "type": "single",
    "topic": "typescript",
    "q": {
-    "vi": "Điểm khác biệt chính của toán tử `satisfies` so với chú thích kiểu (type annotation) `: Type` là gì?",
+    "vi": "Điểm khác biệt chính của operator `satisfies` so với type annotation `: Type` là gì?",
     "en": "What is the key difference between the `satisfies` operator and a plain `: Type` annotation?"
    },
    "options": [
     {
-     "vi": "Kiểm tra giá trị có khớp với kiểu nhưng vẫn giữ kiểu suy luận hẹp hơn của biểu thức",
+     "vi": "Kiểm tra value có khớp với type nhưng vẫn giữ inferred type hẹp hơn của expression",
      "en": "It checks the value against the type while keeping the expression's narrower inferred type"
     },
     {
-     "vi": "Ép giá trị về kiểu đích như `as` và bỏ qua mọi lỗi",
+     "vi": "Ép value về type đích như `as` và bỏ qua mọi lỗi",
      "en": "It forces the value to the target type like `as` and silences all errors"
     },
     {
-     "vi": "Thêm bước kiểm tra kiểu ngay lúc runtime",
+     "vi": "Thêm bước kiểm tra type ngay lúc runtime",
      "en": "It adds a type check at runtime"
     },
     {
-     "vi": "Biến mọi thuộc tính của object thành `readonly`",
+     "vi": "Biến mọi property của object thành `readonly`",
      "en": "It makes every property of the object `readonly`"
     }
    ],
@@ -32,7 +32,7 @@
     0
    ],
    "explain": {
-    "vi": "Với `: Type`, biến bị \"nới\" về đúng kiểu đã khai báo nên mất thông tin literal. `satisfies` chỉ xác nhận giá trị tương thích (và vẫn bắt lỗi thừa/thiếu thuộc tính) nhưng giữ kiểu cụ thể, ví dụ `t.a` vẫn là `number`. Nó hoàn toàn bị xóa khi biên dịch.",
+    "vi": "Với `: Type`, biến bị \"widen\" về đúng type đã khai báo nên mất thông tin literal. `satisfies` chỉ xác nhận value tương thích (và vẫn bắt lỗi thừa/thiếu property) nhưng giữ type cụ thể, ví dụ `t.a` vẫn là `number`. Nó hoàn toàn bị xóa khi compile.",
     "en": "With `: Type` the variable is widened to the declared type and loses literal detail. `satisfies` only validates compatibility (still catching extra or missing properties) while keeping the specific type, so `t.a` stays a `number`. It is erased completely at compile time."
    }
   },
@@ -66,7 +66,7 @@
     3
    ],
    "explain": {
-    "vi": "`f()` chạy đồng bộ tới `await`, nên in 1 ngay sau 3. Phần còn lại của `f` được xếp vào hàng microtask trước lời gọi `.then(...)` phía dưới, nên khi code đồng bộ kết thúc (in 5), microtask chạy theo thứ tự: 2 rồi 4. Kết quả: 3, 1, 5, 2, 4.",
+    "vi": "`f()` chạy sync tới `await`, nên in 1 ngay sau 3. Phần còn lại của `f` được đưa vào microtask queue trước lời gọi `.then(...)` phía dưới, nên khi code sync kết thúc (in 5), microtask chạy theo thứ tự: 2 rồi 4. Kết quả: 3, 1, 5, 2, 4.",
     "en": "`f()` runs synchronously up to the `await`, so 1 prints right after 3. The rest of `f` is queued as a microtask before the `.then(...)` callback below, so once the synchronous code ends (printing 5) the microtasks run in order: 2 then 4. Result: 3, 1, 5, 2, 4."
    }
   },
@@ -74,7 +74,7 @@
    "type": "tf",
    "topic": "state-management",
    "q": {
-    "vi": "`useSyncExternalStore` tồn tại để các store bên ngoài React có thể được đọc mà không gây \"tearing\" khi render đồng thời (concurrent rendering).",
+    "vi": "`useSyncExternalStore` tồn tại để các store bên ngoài React có thể được đọc mà không gây \"tearing\" khi concurrent rendering.",
     "en": "`useSyncExternalStore` exists so that stores outside React can be read without \"tearing\" during concurrent rendering."
    },
    "options": [
@@ -91,7 +91,7 @@
     0
    ],
    "explain": {
-    "vi": "Đúng. Khi render có thể bị ngắt, một store bên ngoài có thể đổi giữa chừng khiến các phần UI hiển thị hai giá trị khác nhau (tearing). Hook này đọc snapshot nhất quán và buộc render đồng bộ khi store thay đổi; nhiều thư viện state dùng nó bên dưới.",
+    "vi": "Đúng. Khi render có thể bị interrupt, một store bên ngoài có thể đổi giữa chừng khiến các phần UI hiển thị hai value khác nhau (tearing). Hook này đọc snapshot nhất quán và buộc render sync khi store thay đổi; nhiều thư viện state dùng nó bên dưới.",
     "en": "True. When rendering can be interrupted, an external store may change mid-render and leave parts of the UI showing two different values (tearing). This hook reads a consistent snapshot and forces a synchronous re-render when the store changes; many state libraries build on it."
    }
   },
@@ -99,16 +99,16 @@
    "type": "multi",
    "topic": "performance",
    "q": {
-    "vi": "Những biện pháp nào trực tiếp giúp cải thiện chỉ số INP? Chọn tất cả đáp án đúng (Select all that apply).",
+    "vi": "Những biện pháp nào trực tiếp giúp cải thiện metric INP? Chọn tất cả đáp án đúng.",
     "en": "Which measures directly help improve the INP metric? Select all that apply."
    },
    "options": [
     {
-     "vi": "Chia tác vụ dài trên main thread thành phần nhỏ và nhường quyền, ví dụ bằng `scheduler.yield()` hoặc `setTimeout`",
+     "vi": "Chia long task trên main thread thành phần nhỏ và nhường quyền (yield), ví dụ bằng `scheduler.yield()` hoặc `setTimeout`",
      "en": "Break long main-thread tasks into smaller chunks and yield, for example with `scheduler.yield()` or `setTimeout`"
     },
     {
-     "vi": "Đánh dấu cập nhật không khẩn cấp bằng `startTransition` để input được ưu tiên",
+     "vi": "Đánh dấu update không khẩn cấp bằng `startTransition` để input được ưu tiên",
      "en": "Mark non-urgent updates with `startTransition` so input stays prioritised"
     },
     {
@@ -130,7 +130,7 @@
     3
    ],
    "explain": {
-    "vi": "INP đo độ trễ từ lúc người dùng tương tác tới khi khung hình tiếp theo được vẽ, nên phụ thuộc vào việc main thread có rảnh hay không. Chia nhỏ tác vụ, dùng transition và giảm DOM/JS đều giúp. Nén ảnh và preload font tác động chủ yếu lên LCP.",
+    "vi": "INP đo độ trễ từ lúc người dùng tương tác tới khi frame tiếp theo được paint, nên phụ thuộc vào việc main thread có rảnh hay không. Chia nhỏ task, dùng transition và giảm DOM/JS đều giúp. Nén ảnh và preload font tác động chủ yếu lên LCP.",
     "en": "INP measures the delay from a user interaction to the next frame being painted, so it depends on whether the main thread is free. Splitting tasks, using transitions and shrinking DOM and JS all help. Image compression and font preloading mainly affect LCP."
    }
   },
@@ -143,11 +143,11 @@
    },
    "options": [
     {
-     "vi": "Người dùng bấm link từ một site khác dẫn tới trang của bạn (điều hướng GET cấp cao nhất)",
+     "vi": "Người dùng bấm link từ một site khác dẫn tới trang của bạn (top-level GET navigation)",
      "en": "The user clicks a link on another site that leads to your page (a top-level GET navigation)"
     },
     {
-     "vi": "Request `fetch` cùng site tới API của bạn",
+     "vi": "Request `fetch` same-site tới API của bạn",
      "en": "A same-site `fetch` request to your API"
     },
     {
@@ -163,7 +163,7 @@
     2
    ],
    "explain": {
-    "vi": "`Lax` chỉ cho gửi cookie trong request cùng site và các điều hướng cấp cao nhất dùng phương thức an toàn như GET. POST cross-site, `fetch` hay iframe từ site khác đều không kèm cookie, nhờ đó giảm nguy cơ CSRF. Link từ ngoài vào và gõ URL vẫn kèm cookie.",
+    "vi": "`Lax` chỉ cho gửi cookie trong request same-site và các top-level navigation dùng method an toàn như GET. POST cross-site, `fetch` hay iframe từ site khác đều không kèm cookie, nhờ đó giảm nguy cơ CSRF. Link từ ngoài vào và gõ URL vẫn kèm cookie.",
     "en": "`Lax` only sends the cookie on same-site requests and on top-level navigations that use a safe method such as GET. Cross-site POSTs, `fetch` calls or iframes do not carry it, which reduces CSRF risk. Inbound links and typed URLs still send the cookie."
    }
   },
@@ -177,7 +177,7 @@
    "code": "// app/page.tsx (Server Component)\nimport { LikeButton } from './like-button' // marked with 'use client'\n\nexport default function Page() {\n  return <LikeButton onLike={() => console.log('liked')} />\n}",
    "options": [
     {
-     "vi": "Hàm thông thường không serialize được qua ranh giới Server → Client; hãy chuyển logic vào Client Component hoặc truyền một Server Action (`'use server'`)",
+     "vi": "Function thông thường không serialize được qua boundary Server → Client; hãy chuyển logic vào Client Component hoặc truyền một Server Action (`'use server'`)",
      "en": "A plain function cannot be serialised across the Server → Client boundary; move the logic into the Client Component or pass a Server Action (`'use server'`)"
     },
     {
@@ -185,7 +185,7 @@
      "en": "`console.log` is forbidden inside Server Components"
     },
     {
-     "vi": "Prop phải viết thường là `onlike` vì Server Component dùng tên thuộc tính HTML",
+     "vi": "Prop phải viết thường là `onlike` vì Server Component dùng tên attribute HTML",
      "en": "The prop must be lowercase `onlike` because Server Components use HTML attribute names"
     },
     {
@@ -197,7 +197,7 @@
     0
    ],
    "explain": {
-    "vi": "Props truyền từ Server sang Client Component được serialize qua RSC payload, nên hàm thường, class instance hay symbol không đi qua được. Ngoại lệ là Server Action: hàm có `'use server'` được truyền như tham chiếu. `console.log` và `Suspense` không liên quan.",
+    "vi": "Props truyền từ Server sang Client Component được serialize qua RSC payload, nên function thường, class instance hay symbol không đi qua được. Ngoại lệ là Server Action: function có `'use server'` được truyền như reference. `console.log` và `Suspense` không liên quan.",
     "en": "Props passed from a Server to a Client Component are serialised in the RSC payload, so plain functions, class instances and symbols cannot cross. The exception is a Server Action: a function marked `'use server'` is passed as a reference. `console.log` and `Suspense` are irrelevant."
    }
   },
@@ -210,7 +210,7 @@
    },
    "options": [
     {
-     "vi": "Để host và các remote dùng đúng một instance React, tránh lỗi hook (`Invalid hook call`) và context không được chia sẻ",
+     "vi": "Để host và các remote dùng đúng một instance React, tránh lỗi hook (`Invalid hook call`) và context không được share",
      "en": "So the host and remotes use exactly one React instance, avoiding hook errors (`Invalid hook call`) and unshared context"
     },
     {
@@ -218,7 +218,7 @@
      "en": "So React compresses better with gzip in transit"
     },
     {
-     "vi": "Để các remote tự động nâng React lên bản mới nhất",
+     "vi": "Để các remote tự động upgrade React lên bản mới nhất",
      "en": "So remotes automatically upgrade React to the latest version"
     },
     {
@@ -230,7 +230,7 @@
     0
    ],
    "explain": {
-    "vi": "Nếu mỗi remote nạp một bản React riêng, hooks và context sẽ nằm ở hai runtime khác nhau và gây lỗi hoặc state không đồng bộ. `singleton: true` ép chỉ một bản được nạp; nếu `requiredVersion` không tương thích, Module Federation cảnh báo thay vì nạp thêm bản thứ hai.",
+    "vi": "Nếu mỗi remote load một bản React riêng, hooks và context sẽ nằm ở hai runtime khác nhau và gây lỗi hoặc state không đồng bộ. `singleton: true` ép chỉ một bản được load; nếu `requiredVersion` không tương thích, Module Federation warn thay vì load thêm bản thứ hai.",
     "en": "If every remote loads its own copy of React, hooks and context live in different runtimes and cause errors or unsynchronised state. `singleton: true` forces a single copy to load; when `requiredVersion` is incompatible, Module Federation warns rather than loading a second copy."
    }
   },
@@ -256,7 +256,7 @@
      "en": "Green"
     },
     {
-     "vi": "Tím, màu mặc định của trình duyệt cho liên kết",
+     "vi": "Tím, màu mặc định của trình duyệt cho link",
      "en": "Purple, the browser default link colour"
     }
    ],
@@ -264,7 +264,7 @@
     2
    ],
    "explain": {
-    "vi": "Với khai báo thường (không `!important`), style nằm ngoài mọi `@layer` luôn thắng style trong layer, bất kể độ đặc hiệu hay thứ tự. Vì vậy `a { color: green }` thắng. Giữa các layer, layer khai báo sau (`theme`) thắng `base`; với `!important` thì thứ tự đảo ngược.",
+    "vi": "Với declaration thường (không `!important`), style nằm ngoài mọi `@layer` luôn thắng style trong layer, bất kể specificity hay thứ tự. Vì vậy `a { color: green }` thắng. Giữa các layer, layer khai báo sau (`theme`) thắng `base`; với `!important` thì thứ tự đảo ngược.",
     "en": "For normal declarations (no `!important`), styles outside every `@layer` beat layered styles regardless of specificity or order, so `a { color: green }` wins. Among layers, the later one (`theme`) beats `base`; with `!important` the order is reversed."
    }
   },
@@ -272,12 +272,12 @@
    "type": "multi",
    "topic": "react",
    "q": {
-    "vi": "Những phát biểu nào về React 19 là đúng? Chọn tất cả đáp án đúng (Select all that apply).",
+    "vi": "Những phát biểu nào về React 19 là đúng? Chọn tất cả đáp án đúng.",
     "en": "Which statements about React 19 are true? Select all that apply."
    },
    "options": [
     {
-     "vi": "`use(promise)` đọc giá trị của promise và, khác các hook thường, có thể được gọi có điều kiện",
+     "vi": "`use(promise)` đọc value của promise và, khác các hook thường, có thể được gọi có điều kiện",
      "en": "`use(promise)` reads a promise value and, unlike regular hooks, can be called conditionally"
     },
     {
@@ -289,7 +289,7 @@
      "en": "You can render `<ThemeContext value={...}>` directly instead of `<ThemeContext.Provider>`"
     },
     {
-     "vi": "`forwardRef` bị gỡ hoàn toàn nên code cũ lỗi ngay khi nâng cấp",
+     "vi": "`forwardRef` bị gỡ hoàn toàn nên code cũ lỗi ngay khi upgrade",
      "en": "`forwardRef` was removed entirely so old code breaks immediately on upgrade"
     },
     {
@@ -303,7 +303,7 @@
     2
    ],
    "explain": {
-    "vi": "React 19 thêm `use`, cho phép `ref` là prop và dùng context trực tiếp làm provider. `forwardRef` vẫn hoạt động (chỉ bị đánh dấu là sẽ lỗi thời), và effect vẫn chỉ chạy ở client sau khi commit, không bao giờ chạy lúc render phía server.",
+    "vi": "React 19 thêm `use`, cho phép `ref` là prop và dùng context trực tiếp làm provider. `forwardRef` vẫn hoạt động (chỉ bị đánh dấu deprecated), và effect vẫn chỉ chạy ở client sau khi commit, không bao giờ chạy lúc render phía server.",
     "en": "React 19 adds `use`, lets `ref` be a prop and allows a context to act as its own provider. `forwardRef` still works (it is only slated for deprecation), and effects still run only on the client after commit, never during server rendering."
    }
   },
@@ -311,7 +311,7 @@
    "type": "single",
    "topic": "nextjs",
    "q": {
-    "vi": "Với Cache Components trong Next.js 16, bạn đánh dấu một component hoặc hàm async để kết quả của nó được cache bằng cách nào?",
+    "vi": "Với Cache Components trong Next.js 16, bạn đánh dấu một component hoặc async function để kết quả của nó được cache bằng cách nào?",
     "en": "With Cache Components in Next.js 16, how do you mark a component or async function so its result is cached?"
    },
    "options": [
@@ -336,7 +336,7 @@
     1
    ],
    "explain": {
-    "vi": "Cache Components đảo ngược mô hình cũ: mã chạy động theo mặc định và bạn chủ động chọn cache bằng `'use cache'`, điều chỉnh vòng đời bằng `cacheLife` và gắn nhãn invalidate bằng `cacheTag`. `unstable_noStore` làm điều ngược lại, và `fetch` không còn cache mặc định từ bản 15.",
+    "vi": "Cache Components đảo ngược mô hình cũ: code chạy dynamic theo mặc định và bạn chủ động opt-in cache bằng `'use cache'`, điều chỉnh lifetime bằng `cacheLife` và gắn tag để invalidate bằng `cacheTag`. `unstable_noStore` làm điều ngược lại, và `fetch` không còn cache mặc định từ bản 15.",
     "en": "Cache Components invert the old model: code is dynamic by default and you opt in to caching with `'use cache'`, tuning lifetime with `cacheLife` and labelling for invalidation with `cacheTag`. `unstable_noStore` does the opposite, and `fetch` has not been cached by default since version 15."
    }
   },
@@ -344,7 +344,7 @@
    "type": "bug",
    "topic": "javascript",
    "q": {
-    "vi": "Ứng dụng chạy lâu bị tăng bộ nhớ dần. Vấn đề và cách sửa đúng là gì?",
+    "vi": "Ứng dụng chạy lâu bị tăng memory dần. Vấn đề và cách sửa đúng là gì?",
     "en": "The long-running app slowly grows in memory. What is the problem and the correct fix?"
    },
    "code": "const cache = new Map()\n\nfunction getMetrics(el) {\n  if (!cache.has(el)) {\n    cache.set(el, expensiveMeasure(el))\n  }\n  return cache.get(el)\n}\n\n// called for DOM nodes that are later removed from the page",
@@ -354,7 +354,7 @@
      "en": "`Map.has` is too slow so the cache never hits; replace it with a plain `{}` object"
     },
     {
-     "vi": "`expensiveMeasure` phải là hàm async thì GC mới dọn được kết quả",
+     "vi": "`expensiveMeasure` phải là async function thì GC mới dọn được kết quả",
      "en": "`expensiveMeasure` must be async for the GC to reclaim its result"
     },
     {
@@ -362,7 +362,7 @@
      "en": "`cache.clear()` must be called after every `get` to avoid accumulation"
     },
     {
-     "vi": "`Map` giữ tham chiếu mạnh tới phần tử DOM đã bị gỡ nên GC không thu hồi được; dùng `WeakMap` để entry biến mất cùng phần tử",
+     "vi": "`Map` giữ strong reference tới DOM element đã bị gỡ nên GC không thu hồi được; dùng `WeakMap` để entry biến mất cùng element",
      "en": "`Map` holds strong references to DOM nodes that were removed, so the GC cannot reclaim them; use a `WeakMap` so entries vanish with the element"
     }
    ],
@@ -370,7 +370,7 @@
     3
    ],
    "explain": {
-    "vi": "Khóa của `Map` là tham chiếu mạnh, nên mọi phần tử từng được tra cứu vẫn \"sống\" mãi dù đã bị gỡ khỏi trang. `WeakMap` giữ khóa dạng yếu: khi không còn nơi nào khác tham chiếu, cả entry bị dọn. Object thường không nhận phần tử làm khóa (chỉ chuỗi), còn `clear()` sau mỗi `get` phá hỏng cache.",
+    "vi": "Key của `Map` là strong reference, nên mọi element từng được tra cứu vẫn \"sống\" mãi dù đã bị gỡ khỏi trang. `WeakMap` giữ key dạng weak: khi không còn nơi nào khác reference, cả entry bị dọn. Object thường không nhận element làm key (chỉ string), còn `clear()` sau mỗi `get` phá hỏng cache.",
     "en": "`Map` keys are strong references, so every element ever looked up stays alive even after it is removed from the page. A `WeakMap` holds keys weakly: once nothing else references the element, the entry is collected. A plain object cannot key by element (only strings), and `clear()` after each `get` defeats the cache."
    }
   },
@@ -378,7 +378,7 @@
    "type": "tf",
    "topic": "seo",
    "q": {
-    "vi": "Thêm quy tắc `Disallow` cho một URL trong `robots.txt` đảm bảo URL đó sẽ bị loại khỏi chỉ mục Google.",
+    "vi": "Thêm rule `Disallow` cho một URL trong `robots.txt` đảm bảo URL đó sẽ bị loại khỏi index của Google.",
     "en": "Adding a `Disallow` rule for a URL in `robots.txt` guarantees that the URL is removed from Google's index."
    },
    "options": [
@@ -395,7 +395,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. `robots.txt` chỉ kiểm soát việc crawl, không kiểm soát index: URL bị chặn vẫn có thể được lập chỉ mục chỉ với địa chỉ nếu có link trỏ tới. Muốn loại khỏi kết quả hãy dùng `noindex` và để bot crawl được trang để đọc chỉ thị này.",
+    "vi": "Sai. `robots.txt` chỉ kiểm soát việc crawl, không kiểm soát index: URL bị chặn vẫn có thể được index chỉ với địa chỉ nếu có link trỏ tới. Muốn loại khỏi kết quả hãy dùng `noindex` và để bot crawl được trang để đọc directive này.",
     "en": "False. `robots.txt` controls crawling, not indexing: a blocked URL can still be indexed by address alone if other pages link to it. To keep a page out of results use `noindex` and let the bot crawl the page so it can read the directive."
    }
   },
@@ -403,7 +403,7 @@
    "type": "output",
    "topic": "typescript",
    "q": {
-    "vi": "Kiểu `R1` được suy ra là gì?",
+    "vi": "Type `R1` được suy ra là gì?",
     "en": "What type is `R1` resolved to?"
    },
    "code": "type Wrap<T> = T extends unknown ? T[] : never\n\ntype R1 = Wrap<string | number>",
@@ -429,7 +429,7 @@
     0
    ],
    "explain": {
-    "vi": "Conditional type có tham số trần `T` là distributive: khi truyền union, nó được áp dụng riêng cho từng thành viên (`string` rồi `number`) và gộp kết quả thành `string[] | number[]`. Muốn nhận `(string | number)[]` phải bọc lại thành `[T] extends [unknown]` để tắt distribution.",
+    "vi": "Conditional type có type parameter trần `T` là distributive: khi truyền union, nó được áp dụng riêng cho từng member (`string` rồi `number`) và gộp kết quả thành `string[] | number[]`. Muốn nhận `(string | number)[]` phải wrap lại thành `[T] extends [unknown]` để tắt distribution.",
     "en": "A conditional type with a naked type parameter `T` is distributive: given a union it is applied to each member separately (`string`, then `number`) and the results are unioned into `string[] | number[]`. To get `(string | number)[]` you wrap it as `[T] extends [unknown]` to disable distribution."
    }
   },
@@ -437,16 +437,16 @@
    "type": "single",
    "topic": "state-management",
    "q": {
-    "vi": "Với Zustand, selector `useStore(s => ({ a: s.a, b: s.b }))` gây vấn đề gì và nên khắc phục ra sao?",
+    "vi": "Với Zustand, selector `useStore(s => ({ a: s.a, b: s.b }))` gây vấn đề gì và nên fix ra sao?",
     "en": "With Zustand, what problem does the selector `useStore(s => ({ a: s.a, b: s.b }))` cause and how should it be fixed?"
    },
    "options": [
     {
-     "vi": "Không có vấn đề: object do selector trả về luôn được so sánh theo giá trị",
+     "vi": "Không có vấn đề: object do selector trả về luôn được so sánh theo value",
      "en": "No problem: an object returned by a selector is always compared by value"
     },
     {
-     "vi": "Store bị đóng băng vì selector không được phép trả về object",
+     "vi": "Store bị đóng băng vì selector không được phép return object",
      "en": "The store freezes because selectors are not allowed to return objects"
     },
     {
@@ -454,7 +454,7 @@
      "en": "It is only a TypeScript error, the runtime is still optimal"
     },
     {
-     "vi": "Mỗi lần gọi tạo object mới nên phép so sánh `Object.is` luôn khác, gây render thừa (hoặc vòng lặp ở v5); hãy dùng `useShallow` hoặc nhiều selector riêng",
+     "vi": "Mỗi lần gọi tạo object mới nên phép so sánh `Object.is` luôn khác, gây render thừa (hoặc infinite loop ở v5); hãy dùng `useShallow` hoặc nhiều selector riêng",
      "en": "Each call creates a new object so the `Object.is` comparison always differs, causing extra renders (or a loop in v5); use `useShallow` or separate selectors"
     }
    ],
@@ -462,7 +462,7 @@
     3
    ],
    "explain": {
-    "vi": "Zustand so sánh kết quả selector bằng tham chiếu. Object literal mới ở mỗi lần gọi luôn \"khác\", nên component render lại sau mọi thay đổi của store, và với v5 có thể rơi vào vòng lặp vô hạn. `useShallow` so sánh nông các trường, hoặc tách thành các selector trả về giá trị nguyên thủy.",
+    "vi": "Zustand so sánh kết quả selector bằng reference. Object literal mới ở mỗi lần gọi luôn \"khác\", nên component re-render sau mọi thay đổi của store, và với v5 có thể rơi vào infinite loop. `useShallow` so sánh shallow các field, hoặc tách thành các selector trả về primitive value.",
     "en": "Zustand compares selector results by reference. A fresh object literal on every call always looks \"different\", so the component re-renders on any store change, and in v5 can even loop forever. `useShallow` compares fields shallowly, or you can split into selectors that return primitives."
    }
   },
@@ -470,12 +470,12 @@
    "type": "multi",
    "topic": "build-tools",
    "q": {
-    "vi": "Những yếu tố nào có thể cản trở tree-shaking hiệu quả? Chọn tất cả đáp án đúng (Select all that apply).",
+    "vi": "Những yếu tố nào có thể cản trở tree-shaking hiệu quả? Chọn tất cả đáp án đúng.",
     "en": "Which factors can prevent effective tree-shaking? Select all that apply."
    },
    "options": [
     {
-     "vi": "Phụ thuộc được phát hành ở dạng CommonJS (`require` / `module.exports`)",
+     "vi": "Dependency được publish ở dạng CommonJS (`require` / `module.exports`)",
      "en": "A dependency published as CommonJS (`require` / `module.exports`)"
     },
     {
@@ -487,11 +487,11 @@
      "en": "Using ES named imports such as `import { debounce } from 'lib'`"
     },
     {
-     "vi": "Bật minification trong bản build production",
+     "vi": "Bật minify trong production build",
      "en": "Enabling minification in the production build"
     },
     {
-     "vi": "Truy cập export bằng khóa động, ví dụ `import * as ns` rồi `ns[name]`",
+     "vi": "Truy cập export bằng dynamic key, ví dụ `import * as ns` rồi `ns[name]`",
      "en": "Accessing exports with a dynamic key, for example `import * as ns` then `ns[name]`"
     }
    ],
@@ -501,7 +501,7 @@
     4
    ],
    "explain": {
-    "vi": "Tree-shaking dựa vào phân tích tĩnh của ES module. CommonJS có cấu trúc động nên bundler không loại bỏ được. Nếu không biết module có side effect hay không, bundler phải giữ lại; và khóa động khiến bundler không biết export nào được dùng. Named import ES và minify không cản trở.",
+    "vi": "Tree-shaking dựa vào static analysis của ES module. CommonJS có cấu trúc dynamic nên bundler không loại bỏ được. Nếu không biết module có side effect hay không, bundler phải giữ lại; và dynamic key khiến bundler không biết export nào được dùng. Named import ES và minify không cản trở.",
     "en": "Tree-shaking relies on static analysis of ES modules. CommonJS is dynamic so bundlers cannot prune it. When a bundler cannot prove a module is side-effect free it must keep it, and dynamic keys hide which exports are used. ES named imports and minification do not block it."
    }
   },
@@ -535,7 +535,7 @@
     1
    ],
    "explain": {
-    "vi": "Khi `id` đổi từ 1 sang 2, React chạy cleanup của effect cũ trước, và cleanup đó đóng trên giá trị cũ nên in `unmount 1`. Sau đó mới chạy effect mới, in `mount 2`. Cleanup không bao giờ thấy giá trị mới và không chạy sau effect mới.",
+    "vi": "Khi `id` đổi từ 1 sang 2, React chạy cleanup của effect cũ trước, và cleanup đó closure giữ value cũ nên in `unmount 1`. Sau đó mới chạy effect mới, in `mount 2`. Cleanup không bao giờ thấy value mới và không chạy sau effect mới.",
     "en": "When `id` changes from 1 to 2, React runs the previous effect's cleanup first, and that cleanup closes over the old value so it logs `unmount 1`. Only then does the new effect run and log `mount 2`. The cleanup never sees the new value and never runs after the new effect."
    }
   },
@@ -569,7 +569,7 @@
     1
    ],
    "explain": {
-    "vi": "Với descriptor `w`, trình duyệt cần `sizes` để biết ảnh sẽ chiếm bao nhiêu chiều rộng; thiếu nó, giá trị mặc định là `100vw`, nên trên màn hình rộng hoặc DPR cao nó chọn file lớn. Thuộc tính `width` không thay thế `sizes`. `loading=\"lazy\"` không đổi ảnh được chọn.",
+    "vi": "Với descriptor `w`, trình duyệt cần `sizes` để biết ảnh sẽ chiếm bao nhiêu chiều rộng; thiếu nó, default là `100vw`, nên trên màn hình rộng hoặc DPR cao nó chọn file lớn. Attribute `width` không thay thế `sizes`. `loading=\"lazy\"` không đổi ảnh được chọn.",
     "en": "With `w` descriptors the browser needs `sizes` to know how wide the image will be; without it the default is `100vw`, so on wide or high-DPR screens it picks a large file. The `width` attribute does not replace `sizes`, and `loading=\"lazy\"` does not change which file is selected."
    }
   },
@@ -577,7 +577,7 @@
    "type": "single",
    "topic": "javascript",
    "q": {
-    "vi": "Giá trị nào sau đây khiến `structuredClone` ném lỗi `DataCloneError`?",
+    "vi": "Value nào sau đây khiến `structuredClone` throw lỗi `DataCloneError`?",
     "en": "Which of the following values makes `structuredClone` throw a `DataCloneError`?"
    },
    "options": [
@@ -586,15 +586,15 @@
      "en": "`new Map([[1, new Date()]])`"
     },
     {
-     "vi": "Một object có tham chiếu vòng (circular reference)",
+     "vi": "Một object có circular reference",
      "en": "An object with a circular reference"
     },
     {
-     "vi": "Một object có thuộc tính là hàm, ví dụ `{ run() {} }`",
+     "vi": "Một object có property là function, ví dụ `{ run() {} }`",
      "en": "An object with a function property, for example `{ run() {} }`"
     },
     {
-     "vi": "Một mảng chứa `Set` và `RegExp`",
+     "vi": "Một array chứa `Set` và `RegExp`",
      "en": "An array containing a `Set` and a `RegExp`"
     }
    ],
@@ -602,7 +602,7 @@
     2
    ],
    "explain": {
-    "vi": "Thuật toán structured clone không sao chép được hàm (cũng như DOM node, class instance giữ nguyên prototype...) và ném `DataCloneError`. Ngược lại nó xử lý được `Map`, `Set`, `Date`, `RegExp` và cả tham chiếu vòng, điều mà `JSON.parse(JSON.stringify())` không làm được.",
+    "vi": "Thuật toán structured clone không copy được function (cũng như DOM node, class instance giữ nguyên prototype...) và throw `DataCloneError`. Ngược lại nó xử lý được `Map`, `Set`, `Date`, `RegExp` và cả circular reference, điều mà `JSON.parse(JSON.stringify())` không làm được.",
     "en": "The structured clone algorithm cannot copy functions (nor DOM nodes, nor preserve class prototypes) and throws `DataCloneError`. It does handle `Map`, `Set`, `Date`, `RegExp` and even circular references, which `JSON.parse(JSON.stringify())` cannot."
    }
   },
@@ -627,7 +627,7 @@
     1
    ],
    "explain": {
-    "vi": "Sai. `no-cache` cho phép lưu nhưng bắt buộc phải xác thực lại với server (ETag, Last-Modified) trước mỗi lần dùng. Chỉ `no-store` mới cấm lưu response, thường dùng cho dữ liệu nhạy cảm.",
+    "vi": "Sai. `no-cache` cho phép lưu nhưng bắt buộc phải revalidate với server (ETag, Last-Modified) trước mỗi lần dùng. Chỉ `no-store` mới cấm lưu response, thường dùng cho data nhạy cảm.",
     "en": "False. `no-cache` allows storing but requires revalidation with the server (ETag, Last-Modified) before each reuse. Only `no-store` forbids storing the response, which is typically used for sensitive data."
    }
   },
@@ -635,24 +635,24 @@
    "type": "single",
    "topic": "css",
    "q": {
-    "vi": "Để rule `@container (min-width: 400px)` áp dụng cho một phần tử con, điều kiện nào là cần thiết?",
+    "vi": "Để rule `@container (min-width: 400px)` áp dụng cho một element con, điều kiện nào là cần thiết?",
     "en": "For a `@container (min-width: 400px)` rule to apply to a descendant element, which condition is required?"
    },
    "options": [
     {
-     "vi": "Chính phần tử con phải được khai báo `container-type`",
+     "vi": "Chính element con phải được khai báo `container-type`",
      "en": "The descendant itself must declare `container-type`"
     },
     {
-     "vi": "Một phần tử tổ tiên phải khai báo `container-type` (ví dụ `inline-size`); truy vấn áp dụng cho container tổ tiên phù hợp gần nhất",
+     "vi": "Một element ancestor phải khai báo `container-type` (ví dụ `inline-size`); query áp dụng cho container ancestor phù hợp gần nhất",
      "en": "An ancestor must declare `container-type` (for example `inline-size`); the query applies to the nearest matching ancestor container"
     },
     {
-     "vi": "Phần tử cha phải có `display: grid`",
+     "vi": "Element cha phải có `display: grid`",
      "en": "The parent must have `display: grid`"
     },
     {
-     "vi": "Phải bao rule trong `@layer` thì container query mới hoạt động",
+     "vi": "Phải wrap rule trong `@layer` thì container query mới hoạt động",
      "en": "The rule must be wrapped in an `@layer` for container queries to work"
     }
    ],
@@ -660,7 +660,7 @@
     1
    ],
    "explain": {
-    "vi": "Container query so sánh với kích thước của một container tổ tiên, nên tổ tiên đó phải bật `container-type` (hoặc dùng shorthand `container`). Phần tử không thể là container của chính nó. Layout cha hay `@layer` không liên quan đến điều kiện này.",
+    "vi": "Container query so sánh với kích thước của một container ancestor, nên ancestor đó phải bật `container-type` (hoặc dùng shorthand `container`). Element không thể là container của chính nó. Layout cha hay `@layer` không liên quan đến điều kiện này.",
     "en": "A container query measures an ancestor container, so that ancestor must opt in with `container-type` (or the `container` shorthand). An element cannot be its own query container. The parent's layout mode and `@layer` are unrelated to this requirement."
    }
   }
